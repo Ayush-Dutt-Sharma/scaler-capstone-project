@@ -1,0 +1,7 @@
+{
+  "name": "scaler-capstone",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ]
+}
