@@ -1,18 +1,32 @@
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import dataSource from './data-source.js';
 import { HealthController } from './health/health.controller.js';
+import { Category } from './products/category.entity.js';
+import { DbProductService } from './products/db-product.service.js';
 import { FakeStoreProductService } from './products/fakestore-product.service.js';
 import { FakeStoreClient } from './products/fakestore.client.js';
+import { Product } from './products/product.entity.js';
 import { ProductService } from './products/product.service.js';
 import { ProductsController } from './products/products.controller.js';
 
-function productServiceClass() {
+function productSource() {
   const source = process.env.PRODUCT_SOURCE || 'fakestore';
-  if (source === 'fakestore') return FakeStoreProductService;
+  if (source === 'fakestore') return { imports: [], service: FakeStoreProductService };
+  if (source === 'db') {
+    return {
+      imports: [TypeOrmModule.forRoot(dataSource.options), TypeOrmModule.forFeature([Product, Category])],
+      service: DbProductService,
+    };
+  }
   throw new Error(`Unknown PRODUCT_SOURCE: ${source}`);
 }
 
+const { imports, service } = productSource();
+
 @Module({
+  imports,
   controllers: [HealthController, ProductsController],
-  providers: [FakeStoreClient, { provide: ProductService, useClass: productServiceClass() }],
+  providers: [FakeStoreClient, { provide: ProductService, useClass: service }],
 })
 export class AppModule {}
