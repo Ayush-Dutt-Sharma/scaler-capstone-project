@@ -38,6 +38,15 @@ export class ProductsService {
     return toProductDto(await this.request<FakeStoreProduct>(`/${id}`));
   }
 
+  findCategories(): Promise<string[]> {
+    return this.request<string[]>('/categories');
+  }
+
+  async findByCategory(name: string): Promise<ProductDto[]> {
+    const products = await this.request<FakeStoreProduct[]>(`/category/${encodeURIComponent(name)}`);
+    return products.map(toProductDto);
+  }
+
   async create(product: CreateProductDto): Promise<ProductDto> {
     const created = await this.request<FakeStoreProduct>('', 'POST', toFakeStore(product));
     return toProductDto(created);
