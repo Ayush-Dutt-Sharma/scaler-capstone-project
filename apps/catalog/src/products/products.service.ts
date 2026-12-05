@@ -53,6 +53,10 @@ export class ProductsService {
     return toProductDto(updated);
   }
 
+  async remove(id: number): Promise<ProductDto> {
+    return toProductDto(await this.request<FakeStoreProduct>(`/${id}`, 'DELETE'));
+  }
+
   private async request<T>(path: string, method = 'GET', body?: object): Promise<T> {
     const res = await fetch(FAKESTORE_URL + path, {
       method,
