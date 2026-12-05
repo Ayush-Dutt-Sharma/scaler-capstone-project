@@ -6,5 +6,6 @@ export default new DataSource({
   type: 'postgres',
   url: process.env.DATABASE_URL,
   entities: [Product, Category],
+  migrations: [`${import.meta.dirname}/migrations/*.js`],
   synchronize: false,
 });
