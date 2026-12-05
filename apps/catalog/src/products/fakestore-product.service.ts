@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { FakeStoreClient } from './fakestore.client.js';
 import type { CreateProductDto, ProductDto } from './product.dto.js';
 import type { ProductService } from './product.service.js';
@@ -36,8 +36,8 @@ export class FakeStoreProductService implements ProductService {
     return products.map(toProductDto);
   }
 
-  async findOne(id: number): Promise<ProductDto> {
-    return toProductDto(await this.fakeStore.request<FakeStoreProduct>(`/${id}`));
+  findOne(id: number): Promise<ProductDto> {
+    return this.byId(id);
   }
 
   findCategories(): Promise<string[]> {
@@ -54,17 +54,21 @@ export class FakeStoreProductService implements ProductService {
     return toProductDto(created);
   }
 
-  async replace(id: number, product: CreateProductDto): Promise<ProductDto> {
-    const replaced = await this.fakeStore.request<FakeStoreProduct>(`/${id}`, 'PUT', toFakeStore(product));
-    return toProductDto(replaced);
+  replace(id: number, product: CreateProductDto): Promise<ProductDto> {
+    return this.byId(id, 'PUT', toFakeStore(product));
   }
 
-  async update(id: number, changes: Partial<CreateProductDto>): Promise<ProductDto> {
-    const updated = await this.fakeStore.request<FakeStoreProduct>(`/${id}`, 'PATCH', toFakeStore(changes));
-    return toProductDto(updated);
+  update(id: number, changes: Partial<CreateProductDto>): Promise<ProductDto> {
+    return this.byId(id, 'PATCH', toFakeStore(changes));
   }
 
-  async remove(id: number): Promise<ProductDto> {
-    return toProductDto(await this.fakeStore.request<FakeStoreProduct>(`/${id}`, 'DELETE'));
+  remove(id: number): Promise<ProductDto> {
+    return this.byId(id, 'DELETE');
+  }
+
+  private async byId(id: number, method = 'GET', body?: object): Promise<ProductDto> {
+    const product = await this.fakeStore.request<FakeStoreProduct | null>(`/${id}`, method, body);
+    if (!product) throw new NotFoundException(`Product ${id} not found`);
+    return toProductDto(product);
   }
 }
