@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { FakeStoreClient } from './fakestore.client.js';
 import type { CreateProductDto, ProductDto } from './product.dto.js';
-
-const FAKESTORE_URL = 'https://fakestoreapi.com/products';
 
 interface FakeStoreProduct {
   id: number;
@@ -29,49 +28,42 @@ function toFakeStore({ imageUrl, ...rest }: Partial<CreateProductDto>) {
 
 @Injectable()
 export class ProductsService {
+  constructor(private readonly fakeStore: FakeStoreClient) {}
+
   async findAll(): Promise<ProductDto[]> {
-    const products = await this.request<FakeStoreProduct[]>('');
+    const products = await this.fakeStore.request<FakeStoreProduct[]>('');
     return products.map(toProductDto);
   }
 
   async findOne(id: number): Promise<ProductDto> {
-    return toProductDto(await this.request<FakeStoreProduct>(`/${id}`));
+    return toProductDto(await this.fakeStore.request<FakeStoreProduct>(`/${id}`));
   }
 
   findCategories(): Promise<string[]> {
-    return this.request<string[]>('/categories');
+    return this.fakeStore.request<string[]>('/categories');
   }
 
   async findByCategory(name: string): Promise<ProductDto[]> {
-    const products = await this.request<FakeStoreProduct[]>(`/category/${encodeURIComponent(name)}`);
+    const products = await this.fakeStore.request<FakeStoreProduct[]>(`/category/${encodeURIComponent(name)}`);
     return products.map(toProductDto);
   }
 
   async create(product: CreateProductDto): Promise<ProductDto> {
-    const created = await this.request<FakeStoreProduct>('', 'POST', toFakeStore(product));
+    const created = await this.fakeStore.request<FakeStoreProduct>('', 'POST', toFakeStore(product));
     return toProductDto(created);
   }
 
   async replace(id: number, product: CreateProductDto): Promise<ProductDto> {
-    const replaced = await this.request<FakeStoreProduct>(`/${id}`, 'PUT', toFakeStore(product));
+    const replaced = await this.fakeStore.request<FakeStoreProduct>(`/${id}`, 'PUT', toFakeStore(product));
     return toProductDto(replaced);
   }
 
   async update(id: number, changes: Partial<CreateProductDto>): Promise<ProductDto> {
-    const updated = await this.request<FakeStoreProduct>(`/${id}`, 'PATCH', toFakeStore(changes));
+    const updated = await this.fakeStore.request<FakeStoreProduct>(`/${id}`, 'PATCH', toFakeStore(changes));
     return toProductDto(updated);
   }
 
   async remove(id: number): Promise<ProductDto> {
-    return toProductDto(await this.request<FakeStoreProduct>(`/${id}`, 'DELETE'));
-  }
-
-  private async request<T>(path: string, method = 'GET', body?: object): Promise<T> {
-    const res = await fetch(FAKESTORE_URL + path, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    return res.json() as Promise<T>;
+    return toProductDto(await this.fakeStore.request<FakeStoreProduct>(`/${id}`, 'DELETE'));
   }
 }
