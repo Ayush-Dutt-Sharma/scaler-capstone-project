@@ -1,0 +1,87 @@
+{
+  "info": {
+    "name": "Catalog products",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3002" }
+  ],
+  "item": [
+    {
+      "name": "List products",
+      "request": { "method": "GET", "url": "{{baseUrl}}/products" }
+    },
+    {
+      "name": "Get product",
+      "request": { "method": "GET", "url": "{{baseUrl}}/products/1" }
+    },
+    {
+      "name": "List categories",
+      "request": { "method": "GET", "url": "{{baseUrl}}/products/categories" }
+    },
+    {
+      "name": "Products in a category",
+      "request": { "method": "GET", "url": "{{baseUrl}}/products/category/jewelery" }
+    },
+    {
+      "name": "Create product",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Desk lamp\",\n  \"description\": \"LED lamp with a USB port\",\n  \"price\": 24.99,\n  \"imageUrl\": \"https://example.com/lamp.png\",\n  \"category\": \"electronics\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": "{{baseUrl}}/products"
+      }
+    },
+    {
+      "name": "Replace product",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Desk lamp\",\n  \"description\": \"LED lamp with a USB port\",\n  \"price\": 24.99,\n  \"imageUrl\": \"https://example.com/lamp.png\",\n  \"category\": \"electronics\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": "{{baseUrl}}/products/1"
+      }
+    },
+    {
+      "name": "Update product price",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"price\": 19.99\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": "{{baseUrl}}/products/1"
+      }
+    },
+    {
+      "name": "Delete product",
+      "request": { "method": "DELETE", "url": "{{baseUrl}}/products/1" }
+    },
+    {
+      "name": "Unknown product gives 404",
+      "request": { "method": "GET", "url": "{{baseUrl}}/products/999" }
+    },
+    {
+      "name": "Create without title gives 400",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"price\": 5\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": "{{baseUrl}}/products"
+      }
+    }
+  ]
+}
