@@ -6,3 +6,11 @@ export interface ProductDto {
   imageUrl: string;
   category: string;
 }
+
+export class CreateProductDto {
+  title: string;
+  description: string;
+  price: number;
+  imageUrl: string;
+  category: string;
+}

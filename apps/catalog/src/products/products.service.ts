@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { ProductDto } from './product.dto.js';
+import type { CreateProductDto, ProductDto } from './product.dto.js';
 
 const FAKESTORE_URL = 'https://fakestoreapi.com/products';
 
@@ -23,6 +23,10 @@ function toProductDto(p: FakeStoreProduct): ProductDto {
   };
 }
 
+function toFakeStore({ imageUrl, ...rest }: Partial<CreateProductDto>) {
+  return { ...rest, image: imageUrl };
+}
+
 @Injectable()
 export class ProductsService {
   async findAll(): Promise<ProductDto[]> {
@@ -34,8 +38,27 @@ export class ProductsService {
     return toProductDto(await this.request<FakeStoreProduct>(`/${id}`));
   }
 
-  private async request<T>(path: string): Promise<T> {
-    const res = await fetch(FAKESTORE_URL + path);
+  async create(product: CreateProductDto): Promise<ProductDto> {
+    const created = await this.request<FakeStoreProduct>('', 'POST', toFakeStore(product));
+    return toProductDto(created);
+  }
+
+  async replace(id: number, product: CreateProductDto): Promise<ProductDto> {
+    const replaced = await this.request<FakeStoreProduct>(`/${id}`, 'PUT', toFakeStore(product));
+    return toProductDto(replaced);
+  }
+
+  async update(id: number, changes: Partial<CreateProductDto>): Promise<ProductDto> {
+    const updated = await this.request<FakeStoreProduct>(`/${id}`, 'PATCH', toFakeStore(changes));
+    return toProductDto(updated);
+  }
+
+  private async request<T>(path: string, method = 'GET', body?: object): Promise<T> {
+    const res = await fetch(FAKESTORE_URL + path, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
     return res.json() as Promise<T>;
   }
 }

@@ -1,4 +1,5 @@
-import { Controller, Get, Param, ParseIntPipe } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Put } from '@nestjs/common';
+import { CreateProductDto } from './product.dto.js';
 import { ProductsService } from './products.service.js';
 
 @Controller('products')
@@ -13,5 +14,20 @@ export class ProductsController {
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.productsService.findOne(id);
+  }
+
+  @Post()
+  create(@Body() product: CreateProductDto) {
+    return this.productsService.create(product);
+  }
+
+  @Put(':id')
+  replace(@Param('id', ParseIntPipe) id: number, @Body() product: CreateProductDto) {
+    return this.productsService.replace(id, product);
+  }
+
+  @Patch(':id')
+  update(@Param('id', ParseIntPipe) id: number, @Body() changes: Partial<CreateProductDto>) {
+    return this.productsService.update(id, changes);
   }
 }
