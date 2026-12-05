@@ -1,10 +1,10 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put } from '@nestjs/common';
 import { CreateProductDto, UpdateProductDto } from './product.dto.js';
-import { ProductsService } from './products.service.js';
+import { ProductService } from './product.service.js';
 
 @Controller('products')
 export class ProductsController {
-  constructor(private readonly productsService: ProductsService) {}
+  constructor(private readonly productsService: ProductService) {}
 
   @Get()
   findAll() {

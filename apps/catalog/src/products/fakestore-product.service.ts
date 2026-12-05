@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { FakeStoreClient } from './fakestore.client.js';
 import type { CreateProductDto, ProductDto } from './product.dto.js';
+import type { ProductService } from './product.service.js';
 
 interface FakeStoreProduct {
   id: number;
@@ -27,7 +28,7 @@ function toFakeStore({ imageUrl, ...rest }: Partial<CreateProductDto>) {
 }
 
 @Injectable()
-export class ProductsService {
+export class FakeStoreProductService implements ProductService {
   constructor(private readonly fakeStore: FakeStoreClient) {}
 
   async findAll(): Promise<ProductDto[]> {
