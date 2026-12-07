@@ -16,6 +16,11 @@ export interface ProductTitleDto {
   title: string;
 }
 
+export interface CategoryProductsDto {
+  category: string;
+  products: ProductDto[];
+}
+
 export class CreateProductDto {
   @IsString()
   @IsNotEmpty()

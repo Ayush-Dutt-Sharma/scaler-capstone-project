@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, type SelectQueryBuilder } from 'typeorm';
 import { Category } from './category.entity.js';
-import type { CreateProductDto, PriceRangeDto, ProductDto, ProductTitleDto } from './product.dto.js';
+import type { CategoryProductsDto, CreateProductDto, PriceRangeDto, ProductDto, ProductTitleDto } from './product.dto.js';
 import { Product } from './product.entity.js';
 import type { ProductService } from './product.service.js';
 
@@ -29,6 +29,11 @@ export class DbProductService implements ProductService {
   async findCategories(): Promise<string[]> {
     const categories = await this.categories.find({ order: { name: 'ASC' } });
     return categories.map((category) => category.name);
+  }
+
+  async findGroupedByCategory(): Promise<CategoryProductsDto[]> {
+    const categories = await this.findCategories();
+    return Promise.all(categories.map(async (category) => ({ category, products: await this.findByCategory(category, {}) })));
   }
 
   async findByCategory(name: string, price: PriceRangeDto): Promise<ProductDto[]> {

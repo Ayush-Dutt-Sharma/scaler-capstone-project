@@ -20,6 +20,10 @@
       "request": { "method": "GET", "url": "{{baseUrl}}/products/categories" }
     },
     {
+      "name": "Products grouped by category",
+      "request": { "method": "GET", "url": "{{baseUrl}}/products/by-category" }
+    },
+    {
       "name": "Products in a category",
       "request": { "method": "GET", "url": "{{baseUrl}}/products/category/jewelery" }
     },
