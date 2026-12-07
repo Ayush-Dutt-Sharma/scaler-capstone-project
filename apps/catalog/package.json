@@ -9,7 +9,8 @@
     "start:dev": "nest start --watch --env-file ../../.env",
     "start:prod": "node --env-file-if-exists=../../.env dist/main",
     "typeorm": "node --env-file-if-exists=../../.env ../../node_modules/typeorm/cli.js",
-    "migrate": "nest build && npm run typeorm -- migration:run -d dist/data-source.js"
+    "migrate": "nest build && npm run typeorm -- migration:run -d dist/data-source.js",
+    "test": "vitest run"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",
@@ -27,6 +28,8 @@
   "devDependencies": {
     "@nestjs/cli": "^12.0.15",
     "@types/node": "^24.19.4",
-    "typescript": "~6.0.2"
+    "typescript": "~6.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^4.1.12"
   }
 }
