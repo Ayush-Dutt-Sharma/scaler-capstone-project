@@ -2,12 +2,16 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, type SelectQueryBuilder } from 'typeorm';
 import { Category } from './category.entity.js';
-import type { CreateProductDto, PriceRangeDto, ProductDto, ProductTitleDto } from './product.dto.js';
+import type { CategoryProductsDto, CreateProductDto, PriceRangeDto, ProductDto, ProductTitleDto } from './product.dto.js';
 import { Product } from './product.entity.js';
 import type { ProductService } from './product.service.js';
 
-async function toProductDto({ id, title, description, price, imageUrl, category }: Product): Promise<ProductDto> {
-  return { id, title, description, price, imageUrl, category: (await category).name };
+function productDto({ id, title, description, price, imageUrl }: Product, { name }: Category): ProductDto {
+  return { id, title, description, price, imageUrl, category: name };
+}
+
+async function toProductDto(product: Product): Promise<ProductDto> {
+  return productDto(product, await product.category);
 }
 
 @Injectable()
@@ -29,6 +33,19 @@ export class DbProductService implements ProductService {
   async findCategories(): Promise<string[]> {
     const categories = await this.categories.find({ order: { name: 'ASC' } });
     return categories.map((category) => category.name);
+  }
+
+  async findGroupedByCategory(): Promise<CategoryProductsDto[]> {
+    const categories = await this.categories
+      .createQueryBuilder('category')
+      .leftJoinAndSelect('category.products', 'product')
+      .orderBy('category.name')
+      .addOrderBy('product.id')
+      .getMany();
+    return categories.map((category) => ({
+      category: category.name,
+      products: category.products.map((product) => productDto(product, category)),
+    }));
   }
 
   async findByCategory(name: string, price: PriceRangeDto): Promise<ProductDto[]> {

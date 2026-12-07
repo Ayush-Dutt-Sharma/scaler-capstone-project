@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { FakeStoreClient } from './fakestore.client.js';
-import type { CreateProductDto, PriceRangeDto, ProductDto, ProductTitleDto } from './product.dto.js';
+import type { CategoryProductsDto, CreateProductDto, PriceRangeDto, ProductDto, ProductTitleDto } from './product.dto.js';
 import type { ProductService } from './product.service.js';
 
 interface FakeStoreProduct {
@@ -46,6 +46,12 @@ export class FakeStoreProductService implements ProductService {
 
   findCategories(): Promise<string[]> {
     return this.fakeStore.request<string[]>('/categories');
+  }
+
+  async findGroupedByCategory(): Promise<CategoryProductsDto[]> {
+    const products = await this.findAll({});
+    const categories = [...new Set(products.map((product) => product.category))].sort();
+    return categories.map((category) => ({ category, products: products.filter((product) => product.category === category) }));
   }
 
   async findByCategory(name: string, price: PriceRangeDto): Promise<ProductDto[]> {

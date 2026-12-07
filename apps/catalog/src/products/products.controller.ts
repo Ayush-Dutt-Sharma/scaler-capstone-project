@@ -16,6 +16,11 @@ export class ProductsController {
     return this.productsService.findCategories();
   }
 
+  @Get('by-category')
+  findGroupedByCategory() {
+    return this.productsService.findGroupedByCategory();
+  }
+
   @Get('category/:name')
   findByCategory(@Param('name') name: string, @Query() price: PriceRangeDto) {
     return this.productsService.findByCategory(name, price);
