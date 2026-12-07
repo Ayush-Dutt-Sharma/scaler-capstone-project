@@ -1,8 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, type SelectQueryBuilder } from 'typeorm';
 import { Category } from './category.entity.js';
-import type { CreateProductDto, ProductDto } from './product.dto.js';
+import type { CreateProductDto, PriceRangeDto, ProductDto, ProductTitleDto } from './product.dto.js';
 import { Product } from './product.entity.js';
 import type { ProductService } from './product.service.js';
 
@@ -13,8 +13,8 @@ export class DbProductService implements ProductService {
     @InjectRepository(Category) private readonly categories: Repository<Category>,
   ) {}
 
-  findAll(): Promise<ProductDto[]> {
-    return this.products.find({ order: { id: 'ASC' } });
+  findAll(price: PriceRangeDto): Promise<ProductDto[]> {
+    return this.byPrice(this.products.createQueryBuilder('product'), price).getMany();
   }
 
   async findOne(id: number): Promise<Product> {
@@ -28,8 +28,13 @@ export class DbProductService implements ProductService {
     return categories.map((category) => category.name);
   }
 
-  findByCategory(name: string): Promise<ProductDto[]> {
-    return this.products.find({ where: { category: name }, order: { id: 'ASC' } });
+  findByCategory(name: string, price: PriceRangeDto): Promise<ProductDto[]> {
+    const query = this.products.createQueryBuilder('product').where('product.category = :name', { name });
+    return this.byPrice(query, price).getMany();
+  }
+
+  findTitles(category: string): Promise<ProductTitleDto[]> {
+    return this.products.query('SELECT id, title FROM product WHERE category = $1 AND "deletedAt" IS NULL ORDER BY id', [category]);
   }
 
   async create(product: CreateProductDto): Promise<ProductDto> {
@@ -49,6 +54,12 @@ export class DbProductService implements ProductService {
 
   async remove(id: number): Promise<ProductDto> {
     return this.products.softRemove(await this.findOne(id));
+  }
+
+  private byPrice(query: SelectQueryBuilder<Product>, { minPrice, maxPrice }: PriceRangeDto) {
+    if (minPrice !== undefined) query.andWhere('product.price >= :minPrice', { minPrice });
+    if (maxPrice !== undefined) query.andWhere('product.price <= :maxPrice', { maxPrice });
+    return query.orderBy('product.id');
   }
 
   private async addCategory(name: string) {
