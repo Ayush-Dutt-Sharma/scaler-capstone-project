@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put } from '@nestjs/common';
-import { CreateProductDto, UpdateProductDto } from './product.dto.js';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { CreateProductDto, PriceRangeDto, UpdateProductDto } from './product.dto.js';
 import { ProductService } from './product.service.js';
 
 @Controller('products')
@@ -7,8 +7,8 @@ export class ProductsController {
   constructor(private readonly productsService: ProductService) {}
 
   @Get()
-  findAll() {
-    return this.productsService.findAll();
+  findAll(@Query() price: PriceRangeDto) {
+    return this.productsService.findAll(price);
   }
 
   @Get('categories')
@@ -17,8 +17,13 @@ export class ProductsController {
   }
 
   @Get('category/:name')
-  findByCategory(@Param('name') name: string) {
-    return this.productsService.findByCategory(name);
+  findByCategory(@Param('name') name: string, @Query() price: PriceRangeDto) {
+    return this.productsService.findByCategory(name, price);
+  }
+
+  @Get('category/:name/titles')
+  findTitles(@Param('name') name: string) {
+    return this.productsService.findTitles(name);
   }
 
   @Get(':id')

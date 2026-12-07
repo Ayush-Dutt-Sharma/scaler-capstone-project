@@ -24,6 +24,18 @@
       "request": { "method": "GET", "url": "{{baseUrl}}/products/category/jewelery" }
     },
     {
+      "name": "Products in a price range",
+      "request": { "method": "GET", "url": "{{baseUrl}}/products?minPrice=10&maxPrice=100" }
+    },
+    {
+      "name": "Products in a category and price range",
+      "request": { "method": "GET", "url": "{{baseUrl}}/products/category/jewelery?maxPrice=50" }
+    },
+    {
+      "name": "Product titles in a category",
+      "request": { "method": "GET", "url": "{{baseUrl}}/products/category/jewelery/titles" }
+    },
+    {
       "name": "Create product",
       "request": {
         "method": "POST",
@@ -82,6 +94,10 @@
         },
         "url": "{{baseUrl}}/products"
       }
+    },
+    {
+      "name": "Price that is not a number gives 400",
+      "request": { "method": "GET", "url": "{{baseUrl}}/products?minPrice=abc" }
     }
   ]
 }

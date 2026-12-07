@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { FakeStoreClient } from './fakestore.client.js';
-import type { CreateProductDto, ProductDto } from './product.dto.js';
+import type { CreateProductDto, PriceRangeDto, ProductDto, ProductTitleDto } from './product.dto.js';
 import type { ProductService } from './product.service.js';
 
 interface FakeStoreProduct {
@@ -23,6 +23,10 @@ function toProductDto(p: FakeStoreProduct): ProductDto {
   };
 }
 
+function inPriceRange(products: ProductDto[], { minPrice = -Infinity, maxPrice = Infinity }: PriceRangeDto) {
+  return products.filter(({ price }) => price >= minPrice && price <= maxPrice);
+}
+
 function toFakeStore({ imageUrl, ...rest }: Partial<CreateProductDto>) {
   return { ...rest, image: imageUrl };
 }
@@ -31,9 +35,9 @@ function toFakeStore({ imageUrl, ...rest }: Partial<CreateProductDto>) {
 export class FakeStoreProductService implements ProductService {
   constructor(private readonly fakeStore: FakeStoreClient) {}
 
-  async findAll(): Promise<ProductDto[]> {
+  async findAll(price: PriceRangeDto): Promise<ProductDto[]> {
     const products = await this.fakeStore.request<FakeStoreProduct[]>('');
-    return products.map(toProductDto);
+    return inPriceRange(products.map(toProductDto), price);
   }
 
   findOne(id: number): Promise<ProductDto> {
@@ -44,9 +48,14 @@ export class FakeStoreProductService implements ProductService {
     return this.fakeStore.request<string[]>('/categories');
   }
 
-  async findByCategory(name: string): Promise<ProductDto[]> {
+  async findByCategory(name: string, price: PriceRangeDto): Promise<ProductDto[]> {
     const products = await this.fakeStore.request<FakeStoreProduct[]>(`/category/${encodeURIComponent(name)}`);
-    return products.map(toProductDto);
+    return inPriceRange(products.map(toProductDto), price);
+  }
+
+  async findTitles(category: string): Promise<ProductTitleDto[]> {
+    const products = await this.findByCategory(category, {});
+    return products.map(({ id, title }) => ({ id, title }));
   }
 
   async create(product: CreateProductDto): Promise<ProductDto> {
