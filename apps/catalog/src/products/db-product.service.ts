@@ -48,12 +48,10 @@ export class DbProductService implements ProductService {
   }
 
   async remove(id: number): Promise<ProductDto> {
-    const product = await this.findOne(id);
-    await this.products.delete(id);
-    return product;
+    return this.products.softRemove(await this.findOne(id));
   }
 
   private async addCategory(name: string) {
-    await this.categories.upsert({ name }, ['name']);
+    await this.categories.createQueryBuilder().insert().values({ name }).orIgnore().execute();
   }
 }
