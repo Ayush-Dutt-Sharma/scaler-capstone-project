@@ -6,6 +6,10 @@ import type { CreateProductDto, PriceRangeDto, ProductDto, ProductTitleDto } fro
 import { Product } from './product.entity.js';
 import type { ProductService } from './product.service.js';
 
+function toProductDto({ id, title, description, price, imageUrl, category }: Product): ProductDto {
+  return { id, title, description, price, imageUrl, category: category.name };
+}
+
 @Injectable()
 export class DbProductService implements ProductService {
   constructor(
@@ -13,14 +17,13 @@ export class DbProductService implements ProductService {
     @InjectRepository(Category) private readonly categories: Repository<Category>,
   ) {}
 
-  findAll(price: PriceRangeDto): Promise<ProductDto[]> {
-    return this.byPrice(this.products.createQueryBuilder('product'), price).getMany();
+  async findAll(price: PriceRangeDto): Promise<ProductDto[]> {
+    const products = await this.byPrice(this.withCategory(), price).getMany();
+    return products.map(toProductDto);
   }
 
-  async findOne(id: number): Promise<Product> {
-    const product = await this.products.findOneBy({ id });
-    if (!product) throw new NotFoundException(`Product ${id} not found`);
-    return product;
+  async findOne(id: number): Promise<ProductDto> {
+    return toProductDto(await this.byId(id));
   }
 
   async findCategories(): Promise<string[]> {
@@ -28,32 +31,47 @@ export class DbProductService implements ProductService {
     return categories.map((category) => category.name);
   }
 
-  findByCategory(name: string, price: PriceRangeDto): Promise<ProductDto[]> {
-    const query = this.products.createQueryBuilder('product').where('product.category = :name', { name });
-    return this.byPrice(query, price).getMany();
+  async findByCategory(name: string, price: PriceRangeDto): Promise<ProductDto[]> {
+    const query = this.withCategory().where('category.name = :name', { name });
+    const products = await this.byPrice(query, price).getMany();
+    return products.map(toProductDto);
   }
 
   findTitles(category: string): Promise<ProductTitleDto[]> {
-    return this.products.query('SELECT id, title FROM product WHERE category = $1 AND "deletedAt" IS NULL ORDER BY id', [category]);
+    return this.products.query(
+      'SELECT product.id, product.title FROM product JOIN category ON category.id = product."categoryId" WHERE category.name = $1 AND product."deletedAt" IS NULL ORDER BY product.id',
+      [category],
+    );
   }
 
-  async create(product: CreateProductDto): Promise<ProductDto> {
-    await this.addCategory(product.category);
-    return this.products.save(this.products.create(product));
+  async create({ category, ...fields }: CreateProductDto): Promise<ProductDto> {
+    const product = this.products.create(fields);
+    product.category = await this.categoryNamed(category);
+    return toProductDto(await this.products.save(product));
   }
 
   replace(id: number, product: CreateProductDto): Promise<ProductDto> {
     return this.update(id, product);
   }
 
-  async update(id: number, changes: Partial<CreateProductDto>): Promise<ProductDto> {
-    const product = await this.findOne(id);
-    if (changes.category) await this.addCategory(changes.category);
-    return this.products.save(this.products.merge(product, changes));
+  async update(id: number, { category, ...changes }: Partial<CreateProductDto>): Promise<ProductDto> {
+    const product = await this.byId(id);
+    if (category) product.category = await this.categoryNamed(category);
+    return toProductDto(await this.products.save(this.products.merge(product, changes)));
   }
 
   async remove(id: number): Promise<ProductDto> {
-    return this.products.softRemove(await this.findOne(id));
+    return toProductDto(await this.products.softRemove(await this.byId(id)));
+  }
+
+  private async byId(id: number) {
+    const product = await this.products.findOne({ where: { id }, relations: { category: true } });
+    if (!product) throw new NotFoundException(`Product ${id} not found`);
+    return product;
+  }
+
+  private withCategory() {
+    return this.products.createQueryBuilder('product').innerJoinAndSelect('product.category', 'category');
   }
 
   private byPrice(query: SelectQueryBuilder<Product>, { minPrice, maxPrice }: PriceRangeDto) {
@@ -62,7 +80,8 @@ export class DbProductService implements ProductService {
     return query.orderBy('product.id');
   }
 
-  private async addCategory(name: string) {
+  private async categoryNamed(name: string) {
     await this.categories.createQueryBuilder().insert().values({ name }).orIgnore().execute();
+    return this.categories.findOneByOrFail({ name });
   }
 }

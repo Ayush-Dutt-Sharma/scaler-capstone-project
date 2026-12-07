@@ -1,5 +1,6 @@
-import { Column, Entity } from 'typeorm';
+import { Column, Entity, ManyToOne, type Relation } from 'typeorm';
 import { BaseModel } from '../base.model.js';
+import { Category } from './category.entity.js';
 
 @Entity()
 export class Product extends BaseModel {
@@ -15,6 +16,6 @@ export class Product extends BaseModel {
   @Column()
   imageUrl: string;
 
-  @Column()
-  category: string;
+  @ManyToOne(() => Category, (category) => category.products, { nullable: false })
+  category: Relation<Category>;
 }
