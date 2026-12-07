@@ -1,4 +1,4 @@
-import { Column, Entity, ManyToOne, type Relation } from 'typeorm';
+import { Column, Entity, ManyToOne } from 'typeorm';
 import { BaseModel } from '../base.model.js';
 import { Category } from './category.entity.js';
 
@@ -17,5 +17,5 @@ export class Product extends BaseModel {
   imageUrl: string;
 
   @ManyToOne(() => Category, (category) => category.products, { nullable: false })
-  category: Relation<Category>;
+  category: Promise<Category>;
 }

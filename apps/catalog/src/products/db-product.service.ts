@@ -6,8 +6,8 @@ import type { CreateProductDto, PriceRangeDto, ProductDto, ProductTitleDto } fro
 import { Product } from './product.entity.js';
 import type { ProductService } from './product.service.js';
 
-function toProductDto({ id, title, description, price, imageUrl, category }: Product): ProductDto {
-  return { id, title, description, price, imageUrl, category: category.name };
+async function toProductDto({ id, title, description, price, imageUrl, category }: Product): Promise<ProductDto> {
+  return { id, title, description, price, imageUrl, category: (await category).name };
 }
 
 @Injectable()
@@ -19,7 +19,7 @@ export class DbProductService implements ProductService {
 
   async findAll(price: PriceRangeDto): Promise<ProductDto[]> {
     const products = await this.byPrice(this.withCategory(), price).getMany();
-    return products.map(toProductDto);
+    return Promise.all(products.map(toProductDto));
   }
 
   async findOne(id: number): Promise<ProductDto> {
@@ -34,7 +34,7 @@ export class DbProductService implements ProductService {
   async findByCategory(name: string, price: PriceRangeDto): Promise<ProductDto[]> {
     const query = this.withCategory().where('category.name = :name', { name });
     const products = await this.byPrice(query, price).getMany();
-    return products.map(toProductDto);
+    return Promise.all(products.map(toProductDto));
   }
 
   findTitles(category: string): Promise<ProductTitleDto[]> {
@@ -46,7 +46,7 @@ export class DbProductService implements ProductService {
 
   async create({ category, ...fields }: CreateProductDto): Promise<ProductDto> {
     const product = this.products.create(fields);
-    product.category = await this.categoryNamed(category);
+    product.category = Promise.resolve(await this.categoryNamed(category));
     return toProductDto(await this.products.save(product));
   }
 
@@ -56,16 +56,19 @@ export class DbProductService implements ProductService {
 
   async update(id: number, { category, ...changes }: Partial<CreateProductDto>): Promise<ProductDto> {
     const product = await this.byId(id);
-    if (category) product.category = await this.categoryNamed(category);
+    if (category) product.category = Promise.resolve(await this.categoryNamed(category));
     return toProductDto(await this.products.save(this.products.merge(product, changes)));
   }
 
   async remove(id: number): Promise<ProductDto> {
-    return toProductDto(await this.products.softRemove(await this.byId(id)));
+    const product = await this.byId(id);
+    const removed = await toProductDto(product);
+    await this.products.softRemove(product);
+    return removed;
   }
 
   private async byId(id: number) {
-    const product = await this.products.findOne({ where: { id }, relations: { category: true } });
+    const product = await this.products.findOneBy({ id });
     if (!product) throw new NotFoundException(`Product ${id} not found`);
     return product;
   }
