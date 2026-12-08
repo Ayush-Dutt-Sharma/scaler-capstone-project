@@ -45,6 +45,14 @@ describe('DbProductService', () => {
     await expect(service.findOne(999)).rejects.toThrow(NotFoundException);
   });
 
+  it('does not delete an unknown id', async () => {
+    const { service, products } = setup();
+    products.findOneBy.mockResolvedValueOnce(null);
+
+    await expect(service.remove(999)).rejects.toThrow(NotFoundException);
+    expect(products.softRemove).not.toHaveBeenCalled();
+  });
+
   it('creates a product in the named category', async () => {
     const { service, products, categories, insertCategory } = setup();
 
