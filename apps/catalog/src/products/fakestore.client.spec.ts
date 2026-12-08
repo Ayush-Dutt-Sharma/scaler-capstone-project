@@ -19,6 +19,12 @@ describe('FakeStoreClient', () => {
     });
   });
 
+  it('returns null when FakeStore sends an empty body', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(''));
+
+    await expect(new FakeStoreClient().request('/999')).resolves.toBeNull();
+  });
+
   it('throws BadGatewayException when FakeStore answers 404', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 404 }));
 
