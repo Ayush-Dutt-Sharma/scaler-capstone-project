@@ -1,0 +1,88 @@
+import { NotFoundException } from '@nestjs/common';
+import type { Repository } from 'typeorm';
+import { describe, expect, it, vi } from 'vitest';
+import type { Category } from './category.entity.js';
+import { DbProductService } from './db-product.service.js';
+import type { Product } from './product.entity.js';
+
+const lamps = { id: 1, name: 'lamps' } as Category;
+const fields = { title: 'Desk lamp', description: 'LED lamp', price: 20, imageUrl: 'https://example.com/lamp.png' };
+
+function setup() {
+  const products = {
+    findOneBy: vi.fn(async (): Promise<Product | null> => ({ id: 1, ...fields, category: Promise.resolve(lamps) }) as Product),
+    create: vi.fn((product: Partial<Product>) => ({ ...product }) as Product),
+    merge: vi.fn((product: Product, changes: Partial<Product>) => Object.assign(product, changes)),
+    save: vi.fn(async (product: Product) => ({ ...product, id: product.id ?? 2 }) as Product),
+    softRemove: vi.fn(async (product: Product) => product),
+  };
+  const insertCategory = {
+    insert: vi.fn().mockReturnThis(),
+    values: vi.fn().mockReturnThis(),
+    orIgnore: vi.fn().mockReturnThis(),
+    execute: vi.fn(),
+  };
+  const categories = {
+    createQueryBuilder: vi.fn(() => insertCategory),
+    findOneByOrFail: vi.fn(async ({ name }: { name: string }) => ({ id: 4, name }) as Category),
+  };
+  const service = new DbProductService(products as unknown as Repository<Product>, categories as unknown as Repository<Category>);
+  return { service, products, categories, insertCategory };
+}
+
+describe('DbProductService', () => {
+  it('finds a product by id', async () => {
+    const { service, products } = setup();
+
+    await expect(service.findOne(1)).resolves.toEqual({ id: 1, ...fields, category: 'lamps' });
+    expect(products.findOneBy).toHaveBeenCalledWith({ id: 1 });
+  });
+
+  it('throws NotFoundException for an unknown id', async () => {
+    const { service, products } = setup();
+    products.findOneBy.mockResolvedValueOnce(null);
+
+    await expect(service.findOne(999)).rejects.toThrow(NotFoundException);
+  });
+
+  it('creates a product in the named category', async () => {
+    const { service, products, categories, insertCategory } = setup();
+
+    await expect(service.create({ ...fields, category: 'desks' })).resolves.toEqual({ id: 2, ...fields, category: 'desks' });
+    expect(insertCategory.values).toHaveBeenCalledWith({ name: 'desks' });
+    expect(insertCategory.orIgnore).toHaveBeenCalledOnce();
+    expect(categories.findOneByOrFail).toHaveBeenCalledWith({ name: 'desks' });
+    expect(products.save).toHaveBeenCalledOnce();
+  });
+
+  it('updates only the fields it is given', async () => {
+    const { service, products, categories } = setup();
+
+    await expect(service.update(1, { price: 15 })).resolves.toEqual({ id: 1, ...fields, price: 15, category: 'lamps' });
+    expect(products.merge).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), { price: 15 });
+    expect(categories.findOneByOrFail).not.toHaveBeenCalled();
+  });
+
+  it('moves a product to another category', async () => {
+    const { service, categories } = setup();
+
+    await expect(service.update(1, { category: 'desks' })).resolves.toEqual({ id: 1, ...fields, category: 'desks' });
+    expect(categories.findOneByOrFail).toHaveBeenCalledWith({ name: 'desks' });
+  });
+
+  it('soft-deletes a product after reading its category', async () => {
+    const { service, products } = setup();
+    const loadCategory = vi.fn(async () => lamps);
+    products.findOneBy.mockResolvedValueOnce({
+      id: 1,
+      ...fields,
+      get category() {
+        return loadCategory();
+      },
+    } as Product);
+
+    await expect(service.remove(1)).resolves.toEqual({ id: 1, ...fields, category: 'lamps' });
+    expect(products.softRemove).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+    expect(loadCategory.mock.invocationCallOrder[0]).toBeLessThan(products.softRemove.mock.invocationCallOrder[0]);
+  });
+});
