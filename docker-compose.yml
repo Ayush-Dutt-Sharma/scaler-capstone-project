@@ -9,6 +9,17 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql
+  user-auth-postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: ${USER_AUTH_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${USER_AUTH_POSTGRES_PASSWORD}
+      POSTGRES_DB: ${USER_AUTH_POSTGRES_DB}
+    ports:
+      - "5433:5432"
+    volumes:
+      - user-auth-pgdata:/var/lib/postgresql
 
 volumes:
   pgdata:
+  user-auth-pgdata:

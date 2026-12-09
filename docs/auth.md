@@ -18,6 +18,7 @@ user-auth makes a JSON Web Token (JWT) at login. It has three parts, `header.pay
 | `roles` | the user's roles | `["CUSTOMER"]` |
 | `iat` | when the token was made, in seconds since 1970 | `1796817600` |
 | `exp` | when it stops working: one hour after `iat` | `1796821200` |
+| `jti` | a random id, so two logins in the same second still get different tokens | `"3f1b6c2e-8a4d-4e7f-9b1a-5c2d7e8f9a0b"` |
 
 user-auth signs the token with HS256 and `JWT_SECRET`, a secret only user-auth has. A changed payload no longer matches the signature, so no one can add a role to their own token. The payload is only base64url-encoded, not encrypted, so anyone can read it: it never holds a password.
 
@@ -75,7 +76,7 @@ sequenceDiagram
   alt no such user, or bcrypt.compare fails
     ua-->>client: 401
   else the password matches
-    ua->>ua: sign a JWT {sub, email, roles, iat, exp}
+    ua->>ua: sign a JWT {sub, email, roles, iat, exp, jti}
     ua->>pg: save a session (tokenHash, ACTIVE, expiresAt)
     ua-->>client: 200 {token}
   end
