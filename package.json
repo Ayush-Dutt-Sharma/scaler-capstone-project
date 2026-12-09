@@ -3,5 +3,8 @@
   "private": true,
   "workspaces": [
     "apps/*"
-  ]
+  ],
+  "scripts": {
+    "test": "npm test --workspaces --if-present -- --coverage --coverage.include='src/**'"
+  }
 }
