@@ -55,17 +55,22 @@ export class AuthService {
   }
 
   async logout(authorization?: string) {
-    const session = await this.checkToken(authorization);
+    const { session } = await this.checkToken(authorization);
     await this.sessions.update(session.id, { status: SessionStatus.ENDED });
+  }
+
+  async validate(authorization?: string) {
+    const { payload } = await this.checkToken(authorization);
+    return { sub: payload.sub, email: payload.email, roles: payload.roles };
   }
 
   private async checkToken(authorization = '') {
     const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
-    await jwtVerify(token, this.jwtSecret, { algorithms: ['HS256'] }).catch((error) => {
+    const { payload } = await jwtVerify(token, this.jwtSecret, { algorithms: ['HS256'] }).catch((error) => {
       throw error instanceof errors.JOSEError ? new UnauthorizedException(BAD_TOKEN) : error;
     });
     const session = await this.sessions.findOneBy({ tokenHash: sha256(token), status: SessionStatus.ACTIVE });
     if (!session) throw new UnauthorizedException(BAD_TOKEN);
-    return session;
+    return { payload, session };
   }
 }

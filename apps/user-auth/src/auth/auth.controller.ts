@@ -22,4 +22,10 @@ export class AuthController {
   logout(@Headers('authorization') authorization?: string) {
     return this.authService.logout(authorization);
   }
+
+  @Post('validate')
+  @HttpCode(200)
+  validate(@Headers('authorization') authorization?: string) {
+    return this.authService.validate(authorization);
+  }
 }
