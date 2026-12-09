@@ -1,0 +1,61 @@
+import { type INestApplication, NotFoundException, ValidationPipe } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AllExceptionsFilter } from '../all-exceptions.filter.js';
+import { ProductService } from './product.service.js';
+import { ProductsController } from './products.controller.js';
+
+const fields = { title: 'Desk lamp', description: 'LED lamp', price: 20, imageUrl: 'https://example.com/lamp.png', category: 'lamps' };
+
+describe('ProductsController', () => {
+  const service = { findOne: vi.fn(), create: vi.fn() };
+  let app: INestApplication<App>;
+
+  beforeEach(async () => {
+    vi.resetAllMocks();
+    const moduleRef = await Test.createTestingModule({
+      controllers: [ProductsController],
+      providers: [{ provide: ProductService, useValue: service }],
+    }).compile();
+    app = moduleRef.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
+    app.useGlobalFilters(new AllExceptionsFilter());
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('GET /products/1 answers 200 with the product', async () => {
+    service.findOne.mockResolvedValue({ id: 1, ...fields });
+
+    const res = await request(app.getHttpServer()).get('/products/1').expect(200);
+
+    expect(res.body).toEqual({ id: 1, ...fields });
+    expect(service.findOne).toHaveBeenCalledWith(1);
+  });
+
+  it('GET /products/abc answers 400 without calling the service', async () => {
+    await request(app.getHttpServer()).get('/products/abc').expect(400);
+
+    expect(service.findOne).not.toHaveBeenCalled();
+  });
+
+  it('POST /products with a negative price answers 400 without calling the service', async () => {
+    const res = await request(app.getHttpServer()).post('/products').send({ ...fields, price: -5 }).expect(400);
+
+    expect(res.body.message).toEqual(['price must be a positive number']);
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
+  it('GET /products/999 answers 404 when the service finds nothing', async () => {
+    service.findOne.mockRejectedValue(new NotFoundException('Product 999 not found'));
+
+    const res = await request(app.getHttpServer()).get('/products/999').expect(404);
+
+    expect(res.body).toMatchObject({ statusCode: 404, message: 'Product 999 not found', path: '/products/999' });
+  });
+});
