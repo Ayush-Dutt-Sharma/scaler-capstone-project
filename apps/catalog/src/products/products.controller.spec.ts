@@ -8,6 +8,8 @@ import { ProductService } from './product.service.js';
 import { ProductsController } from './products.controller.js';
 
 const fields = { title: 'Desk lamp', description: 'LED lamp', price: 20, imageUrl: 'https://example.com/lamp.png', category: 'lamps' };
+const validatedAs = (roles: string[]) =>
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ sub: '1', email: 'someone@example.com', roles }));
 
 describe('ProductsController', () => {
   const service = { findOne: vi.fn(), create: vi.fn() };
@@ -26,6 +28,7 @@ describe('ProductsController', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await app.close();
   });
 
@@ -45,9 +48,54 @@ describe('ProductsController', () => {
   });
 
   it('POST /products with a negative price answers 400 without calling the service', async () => {
-    const res = await request(app.getHttpServer()).post('/products').send({ ...fields, price: -5 }).expect(400);
+    validatedAs(['CUSTOMER', 'ADMIN']);
+
+    const res = await request(app.getHttpServer())
+      .post('/products')
+      .set('Authorization', 'Bearer admin-token')
+      .send({ ...fields, price: -5 })
+      .expect(400);
 
     expect(res.body.message).toEqual(['price must be a positive number']);
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
+  it('POST /products as an admin answers 201 after user-auth checks the token', async () => {
+    const fetch = validatedAs(['CUSTOMER', 'ADMIN']);
+    service.create.mockResolvedValue({ id: 1, ...fields });
+
+    await request(app.getHttpServer()).post('/products').set('Authorization', 'Bearer admin-token').send(fields).expect(201);
+
+    expect(fetch).toHaveBeenCalledWith('http://localhost:3001/auth/validate', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer admin-token' },
+      signal: expect.any(AbortSignal),
+    });
+    expect(service.create).toHaveBeenCalledWith(fields);
+  });
+
+  it('POST /products without a token answers 401 without asking user-auth', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch');
+
+    await request(app.getHttpServer()).post('/products').send(fields).expect(401);
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
+  it('POST /products answers 401 when user-auth rejects the token', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 401 }));
+
+    await request(app.getHttpServer()).post('/products').set('Authorization', 'Bearer ended-token').send(fields).expect(401);
+
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
+  it('POST /products as a customer answers 403 without calling the service', async () => {
+    validatedAs(['CUSTOMER']);
+
+    await request(app.getHttpServer()).post('/products').set('Authorization', 'Bearer customer-token').send(fields).expect(403);
+
     expect(service.create).not.toHaveBeenCalled();
   });
 

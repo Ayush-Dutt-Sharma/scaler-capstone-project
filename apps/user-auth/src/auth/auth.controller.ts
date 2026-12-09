@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Headers, HttpCode, Post } from '@nestjs/common';
 import { CredentialsDto } from './auth.dto.js';
 import { AuthService } from './auth.service.js';
 
@@ -15,5 +15,17 @@ export class AuthController {
   @HttpCode(200)
   login(@Body() credentials: CredentialsDto) {
     return this.authService.login(credentials);
+  }
+
+  @Post('logout')
+  @HttpCode(204)
+  logout(@Headers('authorization') authorization?: string) {
+    return this.authService.logout(authorization);
+  }
+
+  @Post('validate')
+  @HttpCode(200)
+  validate(@Headers('authorization') authorization?: string) {
+    return this.authService.validate(authorization);
   }
 }

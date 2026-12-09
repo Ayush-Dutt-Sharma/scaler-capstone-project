@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { AdminGuard } from '../admin.guard.js';
 import { CreateProductDto, PriceRangeDto, UpdateProductDto } from './product.dto.js';
 import { ProductService } from './product.service.js';
 
@@ -37,21 +38,25 @@ export class ProductsController {
   }
 
   @Post()
+  @UseGuards(AdminGuard)
   create(@Body() product: CreateProductDto) {
     return this.productsService.create(product);
   }
 
   @Put(':id')
+  @UseGuards(AdminGuard)
   replace(@Param('id', ParseIntPipe) id: number, @Body() product: CreateProductDto) {
     return this.productsService.replace(id, product);
   }
 
   @Patch(':id')
+  @UseGuards(AdminGuard)
   update(@Param('id', ParseIntPipe) id: number, @Body() changes: UpdateProductDto) {
     return this.productsService.update(id, changes);
   }
 
   @Delete(':id')
+  @UseGuards(AdminGuard)
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.productsService.remove(id);
   }
