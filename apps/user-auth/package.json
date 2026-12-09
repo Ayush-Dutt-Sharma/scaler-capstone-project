@@ -7,7 +7,9 @@
     "build": "nest build",
     "start": "nest start --env-file ../../.env",
     "start:dev": "nest start --watch --env-file ../../.env",
-    "start:prod": "node --env-file-if-exists=../../.env dist/main"
+    "start:prod": "node --env-file-if-exists=../../.env dist/main",
+    "typeorm": "node --env-file-if-exists=../../.env ../../node_modules/typeorm/cli.js",
+    "migrate": "nest build && npm run typeorm -- migration:run -d dist/data-source.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",
