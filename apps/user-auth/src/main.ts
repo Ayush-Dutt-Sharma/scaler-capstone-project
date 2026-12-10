@@ -9,6 +9,13 @@ async function bootstrap() {
   const oidc = new Provider(`${process.env.USER_AUTH_URL ?? 'http://localhost:3001'}/oidc`, {
     jwks: JSON.parse(process.env.OIDC_JWKS!),
     cookies: { keys: [process.env.OIDC_COOKIE_KEY!] },
+    clients: [
+      {
+        client_id: 'test-client',
+        client_secret: process.env.OIDC_CLIENT_SECRET!,
+        redirect_uris: ['https://oauth.pstmn.io/v1/callback'],
+      },
+    ],
   });
   app.use('/oidc', oidc.callback());
   await app.listen(process.env.PORT ?? 3001);
