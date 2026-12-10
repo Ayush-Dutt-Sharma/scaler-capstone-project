@@ -8,6 +8,8 @@ import { Role } from './auth/role.entity.js';
 import { Session } from './auth/session.entity.js';
 import { User } from './auth/user.entity.js';
 import dataSource from './data-source.js';
+import { InteractionController } from './oidc/interaction.controller.js';
+import { oidcProvider } from './oidc/oidc.provider.js';
 
 const { doubleCsrfProtection } = doubleCsrf({
   getSecret: () => process.env.CSRF_SECRET!,
@@ -17,8 +19,8 @@ const { doubleCsrfProtection } = doubleCsrf({
 
 @Module({
   imports: [TypeOrmModule.forRoot(dataSource.options), TypeOrmModule.forFeature([User, Role, Session])],
-  controllers: [AuthController],
-  providers: [AuthService],
+  controllers: [AuthController, InteractionController],
+  providers: [AuthService, oidcProvider],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

@@ -2,7 +2,7 @@ import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { decodeJwt, SignJWT } from 'jose';
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
@@ -28,6 +28,10 @@ describe('auth routes on PostgreSQL', () => {
     process.env.USER_AUTH_DATABASE_URL = container.getConnectionUri();
     process.env.JWT_SECRET = 'test-secret';
     process.env.CSRF_SECRET = 'test-csrf-secret';
+    process.env.OIDC_JWKS = JSON.stringify({
+      keys: [generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ format: 'jwk' })],
+    });
+    process.env.OIDC_COOKIE_KEY = 'test-cookie-key';
     const { AppModule } = await import('../app.module.js');
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
