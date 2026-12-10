@@ -35,7 +35,14 @@ export class AuthService {
 
   async findByPassword({ email, password }: CredentialsDto) {
     const user = await this.users.findOne({ where: { email }, relations: { roles: true } });
-    return user && (await bcrypt.compare(password, user.passwordHash)) ? user : null;
+    return user?.passwordHash && (await bcrypt.compare(password, user.passwordHash)) ? user : null;
+  }
+
+  async findOrCreate(email: string) {
+    return (
+      (await this.users.findOneBy({ email })) ??
+      this.users.save({ email, roles: [await this.roles.findOneByOrFail({ name: 'CUSTOMER' })] })
+    );
   }
 
   async login(credentials: CredentialsDto) {
