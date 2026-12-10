@@ -1,6 +1,6 @@
 import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
-import { IsNotEmpty, IsNumber, IsOptional, IsPositive, IsString, IsUrl, Min } from 'class-validator';
+import { IsInt, IsNotEmpty, IsNumber, IsOptional, IsPositive, IsString, IsUrl, Matches, Max, Min } from 'class-validator';
 
 export interface ProductDto {
   id: number;
@@ -19,6 +19,13 @@ export interface ProductTitleDto {
 export interface CategoryProductsDto {
   category: string;
   products: ProductDto[];
+}
+
+export interface ProductPageDto {
+  content: ProductDto[];
+  totalElements: number;
+  page: number;
+  size: number;
 }
 
 export class CreateProductDto {
@@ -55,4 +62,21 @@ export class PriceRangeDto {
   @IsNumber()
   @Min(0)
   maxPrice?: number;
+}
+
+export class ProductQueryDto extends PriceRangeDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  page = 0;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  size = 10;
+
+  @Matches(/^(id|price),(asc|desc)$/, { message: 'sort must be id or price, then asc or desc, for example price,desc' })
+  sort = 'id,asc';
 }

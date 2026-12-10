@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { AdminGuard } from '../admin.guard.js';
-import { CreateProductDto, PriceRangeDto, UpdateProductDto } from './product.dto.js';
+import { CreateProductDto, PriceRangeDto, ProductQueryDto, UpdateProductDto } from './product.dto.js';
 import { ProductService } from './product.service.js';
 
 @Controller('products')
@@ -8,8 +8,8 @@ export class ProductsController {
   constructor(private readonly productsService: ProductService) {}
 
   @Get()
-  findAll(@Query() price: PriceRangeDto) {
-    return this.productsService.findAll(price);
+  findAll(@Query() query: ProductQueryDto) {
+    return this.productsService.findAll(query);
   }
 
   @Get('categories')

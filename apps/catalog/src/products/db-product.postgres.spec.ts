@@ -11,6 +11,7 @@ import { DbProductService } from './db-product.service.js';
 import { Product } from './product.entity.js';
 
 const lamp = { title: 'Desk lamp', description: 'LED lamp', price: 20, imageUrl: 'https://example.com/lamp.png', category: 'lamps' };
+const firstPage = { page: 0, size: 10, sort: 'id,asc' };
 const queries: string[] = [];
 const logger: Logger = {
   logQuery: (query) => queries.push(query),
@@ -64,7 +65,7 @@ describe('DbProductService on PostgreSQL', () => {
 
     await expect(service.remove(id)).resolves.toEqual({ id, ...lamp });
     await expect(service.findOne(id)).rejects.toThrow(NotFoundException);
-    await expect(service.findAll({})).resolves.toEqual([]);
+    await expect(service.findAll(firstPage)).resolves.toEqual({ content: [], totalElements: 0, page: 0, size: 10 });
     const row = await dataSource.getRepository(Product).findOne({ where: { id }, withDeleted: true });
     expect(row?.deletedAt).toBeInstanceOf(Date);
   });
@@ -72,9 +73,9 @@ describe('DbProductService on PostgreSQL', () => {
   it('filters by a price range that includes both ends', async () => {
     for (const price of [10, 20, 30, 40]) await service.create({ ...lamp, price });
 
-    const products = await service.findAll({ minPrice: 20, maxPrice: 30 });
+    const { content } = await service.findAll({ ...firstPage, minPrice: 20, maxPrice: 30 });
 
-    expect(products.map((product) => product.price)).toEqual([20, 30]);
+    expect(content.map((product) => product.price)).toEqual([20, 30]);
   });
 
   it('groups products by category in one query, with no N+1', async () => {

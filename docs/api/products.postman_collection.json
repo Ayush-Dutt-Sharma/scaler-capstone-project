@@ -32,6 +32,10 @@
       "request": { "method": "GET", "url": "{{baseUrl}}/products?minPrice=10&maxPrice=100" }
     },
     {
+      "name": "Products page sorted by price",
+      "request": { "method": "GET", "url": "{{baseUrl}}/products?page=0&size=10&sort=price,desc" }
+    },
+    {
       "name": "Products in a category and price range",
       "request": { "method": "GET", "url": "{{baseUrl}}/products/category/jewelery?maxPrice=50" }
     },

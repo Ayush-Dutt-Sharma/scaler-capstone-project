@@ -1,6 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { FakeStoreClient } from './fakestore.client.js';
-import type { CategoryProductsDto, CreateProductDto, PriceRangeDto, ProductDto, ProductTitleDto } from './product.dto.js';
+import type {
+  CategoryProductsDto,
+  CreateProductDto,
+  PriceRangeDto,
+  ProductDto,
+  ProductPageDto,
+  ProductQueryDto,
+  ProductTitleDto,
+} from './product.dto.js';
 import type { ProductService } from './product.service.js';
 
 interface FakeStoreProduct {
@@ -35,9 +43,11 @@ function toFakeStore({ imageUrl, ...rest }: Partial<CreateProductDto>) {
 export class FakeStoreProductService implements ProductService {
   constructor(private readonly fakeStore: FakeStoreClient) {}
 
-  async findAll(price: PriceRangeDto): Promise<ProductDto[]> {
-    const products = await this.fakeStore.request<FakeStoreProduct[]>('');
-    return inPriceRange(products.map(toProductDto), price);
+  async findAll({ page, size, sort, ...price }: ProductQueryDto): Promise<ProductPageDto> {
+    const [field, direction] = sort.split(',') as ['id' | 'price', 'asc' | 'desc'];
+    const sign = direction === 'desc' ? -1 : 1;
+    const products = inPriceRange(await this.all(), price).sort((a, b) => sign * (a[field] - b[field] || a.id - b.id));
+    return { content: products.slice(page * size, (page + 1) * size), totalElements: products.length, page, size };
   }
 
   findOne(id: number): Promise<ProductDto> {
@@ -49,7 +59,7 @@ export class FakeStoreProductService implements ProductService {
   }
 
   async findGroupedByCategory(): Promise<CategoryProductsDto[]> {
-    const products = await this.findAll({});
+    const products = await this.all();
     const categories = [...new Set(products.map((product) => product.category))].sort();
     return categories.map((category) => ({ category, products: products.filter((product) => product.category === category) }));
   }
@@ -79,6 +89,11 @@ export class FakeStoreProductService implements ProductService {
 
   remove(id: number): Promise<ProductDto> {
     return this.byId(id, 'DELETE');
+  }
+
+  private async all() {
+    const products = await this.fakeStore.request<FakeStoreProduct[]>('');
+    return products.map(toProductDto);
   }
 
   private async byId(id: number, method = 'GET', body?: object): Promise<ProductDto> {
