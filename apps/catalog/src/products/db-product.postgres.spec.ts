@@ -11,6 +11,7 @@ import { DbProductService } from './db-product.service.js';
 import { Product } from './product.entity.js';
 
 const lamp = { title: 'Desk lamp', description: 'LED lamp', price: 20, imageUrl: 'https://example.com/lamp.png', category: 'lamps' };
+const firstPage = { page: 0, size: 10, sort: 'id,asc' };
 const queries: string[] = [];
 const logger: Logger = {
   logQuery: (query) => queries.push(query),
@@ -64,7 +65,7 @@ describe('DbProductService on PostgreSQL', () => {
 
     await expect(service.remove(id)).resolves.toEqual({ id, ...lamp });
     await expect(service.findOne(id)).rejects.toThrow(NotFoundException);
-    await expect(service.findAll({})).resolves.toEqual([]);
+    await expect(service.findAll(firstPage)).resolves.toEqual({ content: [], totalElements: 0, page: 0, size: 10 });
     const row = await dataSource.getRepository(Product).findOne({ where: { id }, withDeleted: true });
     expect(row?.deletedAt).toBeInstanceOf(Date);
   });
@@ -72,9 +73,9 @@ describe('DbProductService on PostgreSQL', () => {
   it('filters by a price range that includes both ends', async () => {
     for (const price of [10, 20, 30, 40]) await service.create({ ...lamp, price });
 
-    const products = await service.findAll({ minPrice: 20, maxPrice: 30 });
+    const { content } = await service.findAll({ ...firstPage, minPrice: 20, maxPrice: 30 });
 
-    expect(products.map((product) => product.price)).toEqual([20, 30]);
+    expect(content.map((product) => product.price)).toEqual([20, 30]);
   });
 
   it('groups products by category in one query, with no N+1', async () => {
@@ -92,5 +93,25 @@ describe('DbProductService on PostgreSQL', () => {
       ['tables', []],
     ]);
     expect(queries).toHaveLength(1);
+  });
+
+  it('pages products by price, most expensive first, with equal prices in id order', async () => {
+    for (const price of [20, 10, 30, 20, 40]) await service.create({ ...lamp, price });
+    const page = (n: number) => service.findAll({ page: n, size: 2, sort: 'price,desc' });
+    const ids = async (n: number) => (await page(n)).content.map(({ id }) => id);
+
+    expect(await ids(0)).toEqual([5, 3]);
+    expect(await ids(1)).toEqual([4, 1]);
+    expect(await ids(2)).toEqual([2]);
+    expect(await page(3)).toEqual({ content: [], totalElements: 5, page: 3, size: 2 });
+  });
+
+  it('counts only the products in the price range', async () => {
+    for (const price of [10, 20, 30, 40]) await service.create({ ...lamp, price });
+
+    const { content, totalElements } = await service.findAll({ page: 0, size: 1, sort: 'price,asc', minPrice: 20 });
+
+    expect(content.map(({ price }) => price)).toEqual([20]);
+    expect(totalElements).toBe(3);
   });
 });

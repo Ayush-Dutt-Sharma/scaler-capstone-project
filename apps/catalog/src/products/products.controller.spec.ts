@@ -12,7 +12,7 @@ const validatedAs = (roles: string[]) =>
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ sub: '1', email: 'someone@example.com', roles }));
 
 describe('ProductsController', () => {
-  const service = { findOne: vi.fn(), create: vi.fn() };
+  const service = { findAll: vi.fn(), findOne: vi.fn(), create: vi.fn() };
   let app: INestApplication<App>;
 
   beforeEach(async () => {
@@ -106,4 +106,31 @@ describe('ProductsController', () => {
 
     expect(res.body).toMatchObject({ statusCode: 404, message: 'Product 999 not found', path: '/products/999' });
   });
+
+  it('GET /products asks for page 0 with 10 products in id order by default', async () => {
+    const page = { content: [{ id: 1, ...fields }], totalElements: 1, page: 0, size: 10 };
+    service.findAll.mockResolvedValue(page);
+
+    const res = await request(app.getHttpServer()).get('/products').expect(200);
+
+    expect(res.body).toEqual(page);
+    expect(service.findAll).toHaveBeenCalledWith({ page: 0, size: 10, sort: 'id,asc' });
+  });
+
+  it('GET /products passes the page, size, sort and price on as numbers', async () => {
+    service.findAll.mockResolvedValue({ content: [], totalElements: 0, page: 3, size: 5 });
+
+    await request(app.getHttpServer()).get('/products?page=3&size=5&sort=price,desc&minPrice=10').expect(200);
+
+    expect(service.findAll).toHaveBeenCalledWith({ page: 3, size: 5, sort: 'price,desc', minPrice: 10 });
+  });
+
+  it.each(['page=-1', 'page=1.5', 'page=9007199254740992', 'size=0', 'size=101', 'sort=title,asc', 'sort=price'])(
+    'GET /products?%s answers 400 without calling the service',
+    async (query) => {
+      await request(app.getHttpServer()).get(`/products?${query}`).expect(400);
+
+      expect(service.findAll).not.toHaveBeenCalled();
+    },
+  );
 });

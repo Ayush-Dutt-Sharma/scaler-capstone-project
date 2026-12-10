@@ -2,7 +2,15 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, type SelectQueryBuilder } from 'typeorm';
 import { Category } from './category.entity.js';
-import type { CategoryProductsDto, CreateProductDto, PriceRangeDto, ProductDto, ProductTitleDto } from './product.dto.js';
+import type {
+  CategoryProductsDto,
+  CreateProductDto,
+  PriceRangeDto,
+  ProductDto,
+  ProductPageDto,
+  ProductQueryDto,
+  ProductTitleDto,
+} from './product.dto.js';
 import { Product } from './product.entity.js';
 import type { ProductService } from './product.service.js';
 
@@ -21,9 +29,16 @@ export class DbProductService implements ProductService {
     @InjectRepository(Category) private readonly categories: Repository<Category>,
   ) {}
 
-  async findAll(price: PriceRangeDto): Promise<ProductDto[]> {
-    const products = await this.byPrice(this.withCategory(), price).getMany();
-    return Promise.all(products.map(toProductDto));
+  async findAll({ page, size, sort, ...price }: ProductQueryDto): Promise<ProductPageDto> {
+    const [field, direction] = sort.split(',');
+    const order = direction === 'desc' ? 'DESC' : 'ASC';
+    const [products, totalElements] = await this.byPrice(this.withCategory(), price)
+      .orderBy(`product.${field}`, order)
+      .addOrderBy('product.id', order)
+      .skip(page * size)
+      .take(size)
+      .getManyAndCount();
+    return { content: await Promise.all(products.map(toProductDto)), totalElements, page, size };
   }
 
   async findOne(id: number): Promise<ProductDto> {
