@@ -94,4 +94,24 @@ describe('DbProductService on PostgreSQL', () => {
     ]);
     expect(queries).toHaveLength(1);
   });
+
+  it('pages products by price, most expensive first, with equal prices in id order', async () => {
+    for (const price of [20, 10, 30, 20, 40]) await service.create({ ...lamp, price });
+    const page = (n: number) => service.findAll({ page: n, size: 2, sort: 'price,desc' });
+    const ids = async (n: number) => (await page(n)).content.map(({ id }) => id);
+
+    expect(await ids(0)).toEqual([5, 3]);
+    expect(await ids(1)).toEqual([4, 1]);
+    expect(await ids(2)).toEqual([2]);
+    expect(await page(3)).toEqual({ content: [], totalElements: 5, page: 3, size: 2 });
+  });
+
+  it('counts only the products in the price range', async () => {
+    for (const price of [10, 20, 30, 40]) await service.create({ ...lamp, price });
+
+    const { content, totalElements } = await service.findAll({ page: 0, size: 1, sort: 'price,asc', minPrice: 20 });
+
+    expect(content.map(({ price }) => price)).toEqual([20]);
+    expect(totalElements).toBe(3);
+  });
 });
