@@ -1,5 +1,6 @@
 import { type INestApplication, NotFoundException, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { UnsecuredJWT } from 'jose';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,8 +9,8 @@ import { ProductService } from './product.service.js';
 import { ProductsController } from './products.controller.js';
 
 const fields = { title: 'Desk lamp', description: 'LED lamp', price: 20, imageUrl: 'https://example.com/lamp.png', category: 'lamps' };
-const validatedAs = (roles: string[]) =>
-  vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ sub: '1', email: 'someone@example.com', roles }));
+const bearer = (roles: string[]) => `Bearer ${new UnsecuredJWT({ roles }).encode()}`;
+const validated = () => vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({}));
 
 describe('ProductsController', () => {
   const service = { findAll: vi.fn(), findOne: vi.fn(), create: vi.fn() };
@@ -48,11 +49,11 @@ describe('ProductsController', () => {
   });
 
   it('POST /products with a negative price answers 400 without calling the service', async () => {
-    validatedAs(['CUSTOMER', 'ADMIN']);
+    validated();
 
     const res = await request(app.getHttpServer())
       .post('/products')
-      .set('Authorization', 'Bearer admin-token')
+      .set('Authorization', bearer(['CUSTOMER', 'ADMIN']))
       .send({ ...fields, price: -5 })
       .expect(400);
 
@@ -61,14 +62,15 @@ describe('ProductsController', () => {
   });
 
   it('POST /products as an admin answers 201 after user-auth checks the token', async () => {
-    const fetch = validatedAs(['CUSTOMER', 'ADMIN']);
+    const fetch = validated();
+    const admin = bearer(['CUSTOMER', 'ADMIN']);
     service.create.mockResolvedValue({ id: 1, ...fields });
 
-    await request(app.getHttpServer()).post('/products').set('Authorization', 'Bearer admin-token').send(fields).expect(201);
+    await request(app.getHttpServer()).post('/products').set('Authorization', admin).send(fields).expect(201);
 
     expect(fetch).toHaveBeenCalledWith('http://localhost:3001/auth/validate', {
       method: 'POST',
-      headers: { Authorization: 'Bearer admin-token' },
+      headers: { Authorization: admin },
       signal: expect.any(AbortSignal),
     });
     expect(service.create).toHaveBeenCalledWith(fields);
@@ -92,9 +94,9 @@ describe('ProductsController', () => {
   });
 
   it('POST /products as a customer answers 403 without calling the service', async () => {
-    validatedAs(['CUSTOMER']);
+    validated();
 
-    await request(app.getHttpServer()).post('/products').set('Authorization', 'Bearer customer-token').send(fields).expect(403);
+    await request(app.getHttpServer()).post('/products').set('Authorization', bearer(['CUSTOMER'])).send(fields).expect(403);
 
     expect(service.create).not.toHaveBeenCalled();
   });

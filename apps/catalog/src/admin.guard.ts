@@ -1,4 +1,5 @@
 import { BadGatewayException, CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { decodeJwt } from 'jose';
 
 const USER_AUTH_URL = process.env.USER_AUTH_URL ?? 'http://localhost:3001';
 
@@ -16,7 +17,7 @@ export class AdminGuard implements CanActivate {
     });
     if (res.status === 401) throw new UnauthorizedException();
     if (!res.ok) throw new BadGatewayException('user-auth request failed');
-    const { roles } = (await res.json()) as { roles: string[] };
+    const { roles } = decodeJwt<{ roles: string[] }>(authorization.slice(7));
     if (!roles.includes('ADMIN')) throw new ForbiddenException('ADMIN role required');
     return true;
   }
