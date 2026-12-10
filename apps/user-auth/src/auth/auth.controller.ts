@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { CredentialsDto } from './auth.dto.js';
 import { AuthService, TOKEN_SECONDS } from './auth.service.js';
@@ -36,5 +36,10 @@ export class AuthController {
   @HttpCode(200)
   validate(@Req() req: Request) {
     return this.authService.validate(tokenOf(req));
+  }
+
+  @Get('csrf-token')
+  csrfToken(@Req() req: Request) {
+    return { csrfToken: req.csrfToken!() };
   }
 }
