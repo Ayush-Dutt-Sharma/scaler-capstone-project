@@ -10,6 +10,7 @@ import { Session, SessionStatus } from './session.entity.js';
 import { User } from './user.entity.js';
 
 const BAD_TOKEN = 'Missing, wrong, expired or logged-out token';
+export const TOKEN_SECONDS = 60 * 60;
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
 @Injectable()
@@ -38,7 +39,7 @@ export class AuthService {
       throw new UnauthorizedException('Wrong e-mail or password');
     }
     const iat = Math.floor(Date.now() / 1000);
-    const exp = iat + 60 * 60;
+    const exp = iat + TOKEN_SECONDS;
     const token = await new SignJWT({ email: user.email, roles: user.roles.map((role) => role.name) })
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(String(user.id))
@@ -54,18 +55,17 @@ export class AuthService {
     return { token };
   }
 
-  async logout(authorization?: string) {
-    const { session } = await this.checkToken(authorization);
+  async logout(token?: string) {
+    const { session } = await this.checkToken(token);
     await this.sessions.update(session.id, { status: SessionStatus.ENDED });
   }
 
-  async validate(authorization?: string) {
-    const { payload } = await this.checkToken(authorization);
+  async validate(token?: string) {
+    const { payload } = await this.checkToken(token);
     return { sub: payload.sub, email: payload.email, roles: payload.roles };
   }
 
-  private async checkToken(authorization = '') {
-    const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+  private async checkToken(token = '') {
     const { payload } = await jwtVerify(token, this.jwtSecret, { algorithms: ['HS256'] }).catch((error) => {
       throw error instanceof errors.JOSEError ? new UnauthorizedException(BAD_TOKEN) : error;
     });

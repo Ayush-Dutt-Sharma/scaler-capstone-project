@@ -27,6 +27,7 @@ describe('auth routes on PostgreSQL', () => {
     }).initialize();
     process.env.USER_AUTH_DATABASE_URL = container.getConnectionUri();
     process.env.JWT_SECRET = 'test-secret';
+    process.env.CSRF_SECRET = 'test-csrf-secret';
     const { AppModule } = await import('../app.module.js');
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -58,6 +59,11 @@ describe('auth routes on PostgreSQL', () => {
   const sessionStatus = async (token: string) => {
     const [session] = await dataSource.query('SELECT status FROM sessions WHERE "tokenHash" = $1', [sha256(token)]);
     return session?.status;
+  };
+
+  const csrfFor = async (token: string) => {
+    const res = await request(app.getHttpServer()).get('/auth/csrf-token').set('Cookie', `token=${token}`).expect(200);
+    return { csrfToken: res.body.csrfToken as string, csrfCookie: res.get('Set-Cookie')![0].split(';')[0] };
   };
 
   it('POST /auth/signup answers 201 and stores a bcrypt hash, never the password', async () => {
@@ -140,5 +146,49 @@ describe('auth routes on PostgreSQL', () => {
     expect(await sessionStatus(token)).toBe('ENDED');
     await post('/auth/validate', {}, token).expect(401);
     await post('/auth/logout', {}, token).expect(401);
+  });
+
+  it('POST /auth/login also sets the token in an httpOnly, Secure, SameSite=Lax cookie for one hour', async () => {
+    await post('/auth/signup', { email: 'cookie@example.com', password }).expect(201);
+
+    const res = await post('/auth/login', { email: 'cookie@example.com', password }).expect(200);
+
+    expect(res.get('Set-Cookie')![0].split('; ')).toEqual(
+      expect.arrayContaining([`token=${res.body.token}`, 'Max-Age=3600', 'Path=/', 'HttpOnly', 'Secure', 'SameSite=Lax']),
+    );
+  });
+
+  it('a POST with the login cookie but no CSRF token answers 403 and keeps the session', async () => {
+    const token = await login('no-csrf@example.com');
+
+    await post('/auth/logout').set('Cookie', `token=${token}`).expect(403);
+
+    expect(await sessionStatus(token)).toBe('ACTIVE');
+  });
+
+  it('a POST with the login cookie and its CSRF token logs out and clears the cookie', async () => {
+    const token = await login('csrf@example.com');
+    const { csrfToken, csrfCookie } = await csrfFor(token);
+
+    const res = await post('/auth/logout').set('Cookie', [`token=${token}`, csrfCookie]).set('x-csrf-token', csrfToken).expect(204);
+
+    expect(res.get('Set-Cookie')![0]).toContain('token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT');
+    expect(await sessionStatus(token)).toBe('ENDED');
+  });
+
+  it('a CSRF token made for another login cookie answers 403', async () => {
+    const token = await login('victim@example.com');
+    const { csrfToken, csrfCookie } = await csrfFor(await login('attacker@example.com'));
+
+    await post('/auth/logout').set('Cookie', [`token=${token}`, csrfCookie]).set('x-csrf-token', csrfToken).expect(403);
+
+    expect(await sessionStatus(token)).toBe('ACTIVE');
+  });
+
+  it('a POST with an Authorization header needs no CSRF token and ignores the login cookie', async () => {
+    const token = await login('header@example.com');
+
+    await post('/auth/validate', {}, token).set('Cookie', `token=${token}`).expect(200);
+    await post('/auth/validate').set('Authorization', 'Basic abc').set('Cookie', `token=${token}`).expect(401);
   });
 });
