@@ -1,6 +1,6 @@
 import { type INestApplication, NotFoundException, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { UnsecuredJWT } from 'jose';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,8 +9,17 @@ import { ProductService } from './product.service.js';
 import { ProductsController } from './products.controller.js';
 
 const fields = { title: 'Desk lamp', description: 'LED lamp', price: 20, imageUrl: 'https://example.com/lamp.png', category: 'lamps' };
-const bearer = (roles: string[]) => `Bearer ${new UnsecuredJWT({ roles }).encode()}`;
-const validated = () => vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({}));
+const keys = await generateKeyPair('RS256');
+const otherKeys = await generateKeyPair('RS256');
+const keySet = { keys: [await exportJWK(keys.publicKey)] };
+const bearer = async (roles: string[], { key = keys.privateKey, audience = 'http://localhost:3002' } = {}) =>
+  `Bearer ${await new SignJWT({ roles })
+    .setProtectedHeader({ alg: 'RS256', typ: 'at+jwt' })
+    .setIssuer('http://localhost:3001/oidc')
+    .setAudience(audience)
+    .setExpirationTime('5m')
+    .sign(key)}`;
+const serveKeys = () => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(keySet));
 
 describe('ProductsController', () => {
   const service = { findAll: vi.fn(), findOne: vi.fn(), create: vi.fn() };
@@ -49,11 +58,11 @@ describe('ProductsController', () => {
   });
 
   it('POST /products with a negative price answers 400 without calling the service', async () => {
-    validated();
+    serveKeys();
 
     const res = await request(app.getHttpServer())
       .post('/products')
-      .set('Authorization', bearer(['CUSTOMER', 'ADMIN']))
+      .set('Authorization', await bearer(['CUSTOMER', 'ADMIN']))
       .send({ ...fields, price: -5 })
       .expect(400);
 
@@ -61,18 +70,16 @@ describe('ProductsController', () => {
     expect(service.create).not.toHaveBeenCalled();
   });
 
-  it('POST /products as an admin answers 201 after user-auth checks the token', async () => {
-    const fetch = validated();
-    const admin = bearer(['CUSTOMER', 'ADMIN']);
+  it('POST /products twice as an admin answers 201 and fetches the keys from user-auth once', async () => {
+    const fetch = serveKeys();
+    const admin = await bearer(['CUSTOMER', 'ADMIN']);
     service.create.mockResolvedValue({ id: 1, ...fields });
 
     await request(app.getHttpServer()).post('/products').set('Authorization', admin).send(fields).expect(201);
+    await request(app.getHttpServer()).post('/products').set('Authorization', admin).send(fields).expect(201);
 
-    expect(fetch).toHaveBeenCalledWith('http://localhost:3001/auth/validate', {
-      method: 'POST',
-      headers: { Authorization: admin },
-      signal: expect.any(AbortSignal),
-    });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledWith('http://localhost:3001/oidc/jwks', expect.objectContaining({ method: 'GET' }));
     expect(service.create).toHaveBeenCalledWith(fields);
   });
 
@@ -85,18 +92,37 @@ describe('ProductsController', () => {
     expect(service.create).not.toHaveBeenCalled();
   });
 
-  it('POST /products answers 401 when user-auth rejects the token', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 401 }));
+  it.each([
+    ['signed with another key', { key: otherKeys.privateKey }],
+    ['meant for another audience', { audience: 'test-client' }],
+  ])('POST /products answers 401 for a token %s', async (_, options) => {
+    serveKeys();
 
-    await request(app.getHttpServer()).post('/products').set('Authorization', 'Bearer ended-token').send(fields).expect(401);
+    await request(app.getHttpServer())
+      .post('/products')
+      .set('Authorization', await bearer(['CUSTOMER', 'ADMIN'], options))
+      .send(fields)
+      .expect(401);
 
     expect(service.create).not.toHaveBeenCalled();
   });
 
   it('POST /products as a customer answers 403 without calling the service', async () => {
-    validated();
+    serveKeys();
 
-    await request(app.getHttpServer()).post('/products').set('Authorization', bearer(['CUSTOMER'])).send(fields).expect(403);
+    await request(app.getHttpServer()).post('/products').set('Authorization', await bearer(['CUSTOMER'])).send(fields).expect(403);
+
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
+  it('POST /products answers 502 when the keys cannot be fetched from user-auth', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
+
+    await request(app.getHttpServer())
+      .post('/products')
+      .set('Authorization', await bearer(['CUSTOMER', 'ADMIN']))
+      .send(fields)
+      .expect(502);
 
     expect(service.create).not.toHaveBeenCalled();
   });
