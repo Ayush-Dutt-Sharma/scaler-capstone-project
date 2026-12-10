@@ -33,11 +33,14 @@ export class AuthService {
     return { id: user.id, email: user.email };
   }
 
-  async login({ email, password }: CredentialsDto) {
+  async findByPassword({ email, password }: CredentialsDto) {
     const user = await this.users.findOne({ where: { email }, relations: { roles: true } });
-    if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
-      throw new UnauthorizedException('Wrong e-mail or password');
-    }
+    return user && (await bcrypt.compare(password, user.passwordHash)) ? user : null;
+  }
+
+  async login(credentials: CredentialsDto) {
+    const user = await this.findByPassword(credentials);
+    if (!user) throw new UnauthorizedException('Wrong e-mail or password');
     const iat = Math.floor(Date.now() / 1000);
     const exp = iat + TOKEN_SECONDS;
     const token = await new SignJWT({ email: user.email, roles: user.roles.map((role) => role.name) })
