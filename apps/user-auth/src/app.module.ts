@@ -25,5 +25,6 @@ const { doubleCsrfProtection } = doubleCsrf({
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     consumer.apply(cookieParser(), doubleCsrfProtection).forRoutes(AuthController);
+    consumer.apply(cookieParser()).forRoutes(InteractionController);
   }
 }
