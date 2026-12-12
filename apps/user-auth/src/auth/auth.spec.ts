@@ -40,9 +40,9 @@ describe('auth routes on PostgreSQL', () => {
     process.env.USER_AUTH_DATABASE_URL = container.getConnectionUri();
     process.env.JWT_SECRET = 'test-secret';
     process.env.CSRF_SECRET = 'test-csrf-secret';
-    process.env.OIDC_JWKS = JSON.stringify({
-      keys: [generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ format: 'jwk' })],
-    });
+    process.env.OIDC_JWKS = Buffer.from(
+      JSON.stringify({ keys: [generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ format: 'jwk' })] }),
+    ).toString('base64');
     process.env.OIDC_COOKIE_KEY = 'test-cookie-key';
     process.env.GOOGLE_CLIENT_ID = 'google-client-id';
     process.env.GOOGLE_CLIENT_SECRET = 'google-client-secret';
