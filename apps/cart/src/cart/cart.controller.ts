@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Headers, Param, ParseIntPipe, Post, Put, UseGuards } from '@nestjs/common';
-import { AuthGuard, type AuthUser, CurrentUser } from '../auth.guard.js';
+import { AuthGuard, type AuthUser, CurrentUser } from '@capstone/common';
 import { CartItemDto } from './cart.dto.js';
 import { CartService } from './cart.service.js';
 

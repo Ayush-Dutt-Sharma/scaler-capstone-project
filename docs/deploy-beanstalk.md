@@ -13,7 +13,7 @@ Elastic Beanstalk runs the catalog and user-auth, each in its own environment wi
 
 ## What a deploy does
 
-Elastic Beanstalk unzips the bundle and runs `.platform/hooks/prebuild/rds-ca.sh`, which downloads Amazon's RDS certificate bundle to `/etc/pki/tls/certs/rds-global-bundle.pem`. Then it runs `npm install` without dev dependencies and starts the `web` line of the `Procfile`. The Node.js platform does not build TypeScript, so the bundle carries both built apps, in `apps/catalog/dist` and `apps/user-auth/dist`. Both environments run the same bundle.
+Elastic Beanstalk unzips the bundle and runs `.platform/hooks/prebuild/rds-ca.sh`, which downloads Amazon's RDS certificate bundle to `/etc/pki/tls/certs/rds-global-bundle.pem`. Then it runs `npm install` without dev dependencies and starts the `web` line of the `Procfile`. The Node.js platform does not build TypeScript, so the bundle carries both built apps, in `apps/catalog/dist` and `apps/user-auth/dist`, and the built shared code in `libs/common/dist`. Both environments run the same bundle.
 
 When each app starts, it runs the migrations its database has not had yet. A version that adds tables needs no extra step.
 
@@ -28,10 +28,10 @@ On the Mac, in the repository, on an up-to-date `main`:
 ```bash
 npm run build -w apps/catalog -w apps/user-auth
 git archive --format=zip -o ~/Downloads/capstone-eb.zip HEAD
-zip -qr ~/Downloads/capstone-eb.zip apps/catalog/dist apps/user-auth/dist
+zip -qr ~/Downloads/capstone-eb.zip apps/catalog/dist apps/user-auth/dist libs/common/dist
 ```
 
-`git archive` packs only committed files, so `.env` stays out. The bundle is about 175 KB.
+`git archive` packs only committed files, so `.env` stays out. The bundle is about 195 KB.
 
 ## 3. Create the catalog environment
 

@@ -1,5 +1,5 @@
 import { Body, Controller, ForbiddenException, Get, Param, ParseIntPipe, Patch, Post, UseGuards } from '@nestjs/common';
-import { AuthGuard, type AuthUser, CurrentUser } from '../auth.guard.js';
+import { AuthGuard, type AuthUser, CurrentUser } from '@capstone/common';
 import { CreateOrderDto, UpdateOrderDto } from './order.dto.js';
 import { OrderStatus } from './order.entity.js';
 import { OrdersService } from './orders.service.js';

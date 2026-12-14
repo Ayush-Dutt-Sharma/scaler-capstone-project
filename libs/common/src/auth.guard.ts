@@ -1,4 +1,4 @@
-import { BadGatewayException, CanActivate, createParamDecorator, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadGatewayException, CanActivate, createParamDecorator, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
 
 const USER_AUTH_URL = process.env.USER_AUTH_URL ?? 'http://localhost:3001';
@@ -30,6 +30,15 @@ export class AuthGuard implements CanActivate {
     });
     if (!Number.isInteger(payload.userId)) throw new UnauthorizedException();
     request.user = { userId: payload.userId, roles: payload.roles ?? [] };
+    return true;
+  }
+}
+
+@Injectable()
+export class AdminGuard extends AuthGuard {
+  async canActivate(context: ExecutionContext) {
+    await super.canActivate(context);
+    if (!context.switchToHttp().getRequest().user.roles.includes('ADMIN')) throw new ForbiddenException('ADMIN role required');
     return true;
   }
 }

@@ -2,10 +2,12 @@
   "name": "scaler-capstone",
   "private": true,
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "libs/*"
   ],
   "scripts": {
     "start": "npm run start:prod -w apps/$APP",
+    "pretest": "npm run build -w libs/common",
     "test": "npm test --workspaces --if-present -- --coverage --coverage.include='src/**'"
   }
 }

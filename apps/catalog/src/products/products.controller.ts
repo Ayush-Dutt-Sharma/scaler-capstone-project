@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { AdminGuard } from '../admin.guard.js';
+import { AdminGuard } from '@capstone/common';
 import { CreateProductDto, PriceRangeDto, ProductQueryDto, UpdateProductDto } from './product.dto.js';
 import { ProductService } from './product.service.js';
 

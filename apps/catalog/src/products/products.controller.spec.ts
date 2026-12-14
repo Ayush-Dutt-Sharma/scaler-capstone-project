@@ -13,7 +13,7 @@ const keys = await generateKeyPair('RS256');
 const otherKeys = await generateKeyPair('RS256');
 const keySet = { keys: [await exportJWK(keys.publicKey)] };
 const bearer = async (roles: string[], { key = keys.privateKey, audience = 'http://localhost:3002' } = {}) =>
-  `Bearer ${await new SignJWT({ roles })
+  `Bearer ${await new SignJWT({ userId: 1, roles })
     .setProtectedHeader({ alg: 'RS256', typ: 'at+jwt' })
     .setIssuer('http://localhost:3001/oidc')
     .setAudience(audience)
