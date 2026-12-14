@@ -11,7 +11,7 @@ export const oidcProvider = {
   useFactory: (db: DataSource) =>
     new Provider(`${process.env.USER_AUTH_URL ?? 'http://localhost:3001'}/oidc`, {
       adapter: (name) => new OidcAdapter(name, db),
-      jwks: JSON.parse(process.env.OIDC_JWKS!),
+      jwks: JSON.parse(Buffer.from(process.env.OIDC_JWKS!, 'base64').toString()),
       cookies: { keys: [process.env.OIDC_COOKIE_KEY!] },
       features: {
         devInteractions: { enabled: false },

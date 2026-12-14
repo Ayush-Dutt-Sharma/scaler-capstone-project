@@ -1,1 +1,1 @@
-web: npm run start:prod -w apps/catalog
+web: npm start

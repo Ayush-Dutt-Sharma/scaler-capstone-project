@@ -5,6 +5,7 @@
     "apps/*"
   ],
   "scripts": {
+    "start": "npm run start:prod -w apps/$APP",
     "test": "npm test --workspaces --if-present -- --coverage --coverage.include='src/**'"
   }
 }
