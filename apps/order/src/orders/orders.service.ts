@@ -1,8 +1,8 @@
-import { BadGatewayException, BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import type { OrderItemDto } from './order.dto.js';
-import { Order } from './order.entity.js';
+import { Order, OrderStatus } from './order.entity.js';
 
 const CATALOG_URL = process.env.CATALOG_URL ?? 'http://localhost:3002';
 
@@ -18,16 +18,23 @@ export class OrdersService {
         items: items.map(({ productId, quantity }, i) => ({ productId, quantity, title: products[i].title, price: products[i].price })),
       }),
     );
-    return this.findOne(userId, order.id);
+    return this.findOne({ id: order.id, userId });
   }
 
   findAll(userId: number) {
     return this.orders.find({ where: { userId }, relations: { items: true }, order: { id: 'DESC', items: { id: 'ASC' } } });
   }
 
-  async findOne(userId: number, id: number) {
-    const order = await this.orders.findOne({ where: { id, userId }, relations: { items: true }, order: { items: { id: 'ASC' } } });
-    if (!order) throw new NotFoundException(`Order ${id} not found`);
+  async findOne(where: { id: number; userId?: number }) {
+    const order = await this.orders.findOne({ where, relations: { items: true }, order: { items: { id: 'ASC' } } });
+    if (!order) throw new NotFoundException(`Order ${where.id} not found`);
+    return order;
+  }
+
+  async updateStatus(where: { id: number; userId?: number }, status: OrderStatus) {
+    const { affected } = await this.orders.update({ ...where, status: OrderStatus.CREATED }, { status });
+    const order = await this.findOne(where);
+    if (!affected) throw new ConflictException(`Order ${where.id} is ${order.status}; only a CREATED order can be paid or cancelled`);
     return order;
   }
 

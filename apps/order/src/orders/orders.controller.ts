@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, ParseIntPipe, Patch, Post, UseGuards } from '@nestjs/common';
 import { AuthGuard, type AuthUser, CurrentUser } from '../auth.guard.js';
-import { CreateOrderDto } from './order.dto.js';
+import { CreateOrderDto, UpdateOrderDto } from './order.dto.js';
+import { OrderStatus } from './order.entity.js';
 import { OrdersService } from './orders.service.js';
 
 @Controller('orders')
@@ -20,6 +21,12 @@ export class OrdersController {
 
   @Get(':id')
   findOne(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
-    return this.ordersService.findOne(user.userId, id);
+    return this.ordersService.findOne({ id, userId: user.userId });
+  }
+
+  @Patch(':id')
+  update(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() { status }: UpdateOrderDto) {
+    if (status === OrderStatus.PAID && !user.roles.includes('ADMIN')) throw new ForbiddenException('ADMIN role required');
+    return this.ordersService.updateStatus(status === OrderStatus.PAID ? { id } : { id, userId: user.userId }, status);
   }
 }
