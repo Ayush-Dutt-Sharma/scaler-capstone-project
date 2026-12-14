@@ -6,7 +6,7 @@ export class Cart {
   userId: number;
 
   @Prop({ type: Map, of: Number })
-  items: Map<string, number>;
+  items: Record<string, number>;
 }
 
 export const CartSchema = SchemaFactory.createForClass(Cart);
