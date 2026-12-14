@@ -225,6 +225,7 @@ To save in `docs/deploy/`, with the account name and ID cropped out:
 2. `beanstalk-products.png`: the browser at `http://<catalog-domain>/products`.
 3. `beanstalk-auth-health.png`: the `auth-env` page with Health Ok.
 4. `beanstalk-create-product.png`: Postman after Create product to `http://<catalog-domain>/products`, with the `201` answer.
+5. `security-groups.png`: the inbound rules of `rds-ec2-1` from step 10, with port 5432 from `ec2-rds-1`.
 
 Keep the environment properties and the tokens out of every screenshot: they hold the database password and the secrets.
 
@@ -242,7 +243,7 @@ With both environments and the database running, that is about $1.01 a day, plus
 
 ## Afterwards
 
-Day 225 draws the deployment and notes the AWS bill while the environments still run. If that will not happen the same day, once the screenshots are saved:
+Before stopping anything, save the screenshots, write the real URLs into [aws.md](aws.md) and note the bill so far (Billing and Cost Management → Bills). Then:
 
 - On each environment's page: Actions → Terminate environment. This deletes its instance and its Elastic IP. The application `capstone` and its versions stay, so the environments can be created again under it with the settings from steps 3 and 6.
 - If the instance from step 5 still runs, terminate it and release its Elastic IP, as in [deploy.md](deploy.md).
