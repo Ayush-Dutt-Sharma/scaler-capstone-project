@@ -9,5 +9,6 @@ export default new DataSource({
   entities: [User, Role, Session],
   migrations: [`${import.meta.dirname}/migrations/*.js`],
   synchronize: false,
+  migrationsRun: true,
   logging: process.env.DB_LOGGING === 'true' ? ['query'] : false,
 });
