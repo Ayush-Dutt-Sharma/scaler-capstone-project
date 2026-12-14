@@ -1,0 +1,21 @@
+{
+  "name": "@capstone/common",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "jose": "^6.3.1"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^12.6.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "~6.0.2"
+  }
+}

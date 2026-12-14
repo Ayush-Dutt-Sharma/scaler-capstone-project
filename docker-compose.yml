@@ -19,7 +19,28 @@ services:
       - "5433:5432"
     volumes:
       - user-auth-pgdata:/var/lib/postgresql
+  order-postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: ${ORDER_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${ORDER_POSTGRES_PASSWORD}
+      POSTGRES_DB: ${ORDER_POSTGRES_DB}
+    ports:
+      - "5434:5432"
+    volumes:
+      - order-pgdata:/var/lib/postgresql
+  cart-mongo:
+    image: mongo:8
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${CART_MONGO_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${CART_MONGO_PASSWORD}
+    ports:
+      - "27017:27017"
+    volumes:
+      - cart-mongodata:/data/db
 
 volumes:
   pgdata:
   user-auth-pgdata:
+  order-pgdata:
+  cart-mongodata:
