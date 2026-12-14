@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, ParseIntPipe, Post, Put, UseGuards } from '@nestjs/common';
 import { AuthGuard, type AuthUser, CurrentUser } from '../auth.guard.js';
 import { CartItemDto } from './cart.dto.js';
 import { CartService } from './cart.service.js';
@@ -21,5 +21,10 @@ export class CartController {
   @Delete('items/:productId')
   remove(@CurrentUser() user: AuthUser, @Param('productId', ParseIntPipe) productId: number) {
     return this.cartService.remove(user.userId, productId);
+  }
+
+  @Post('checkout')
+  checkout(@CurrentUser() user: AuthUser, @Headers('authorization') authorization: string) {
+    return this.cartService.checkout(user.userId, authorization);
   }
 }
