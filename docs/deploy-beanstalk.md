@@ -15,6 +15,8 @@ Elastic Beanstalk runs the catalog and user-auth, each in its own environment wi
 
 Elastic Beanstalk unzips the bundle and runs `.platform/hooks/prebuild/rds-ca.sh`, which downloads Amazon's RDS certificate bundle to `/etc/pki/tls/certs/rds-global-bundle.pem`. Then it runs `npm install` without dev dependencies and starts the `web` line of the `Procfile`. The Node.js platform does not build TypeScript, so the bundle carries both built apps, in `apps/catalog/dist` and `apps/user-auth/dist`. Both environments run the same bundle.
 
+When each app starts, it runs the migrations its database has not had yet. A version that adds tables needs no extra step.
+
 ## 1. Start the database
 
 RDS → Databases → `catalog-db`. If its status is Stopped: Actions → Start, and wait for Available. If it does not exist yet, create and seed it with [deploy.md](deploy.md) first.
@@ -39,7 +41,7 @@ Configure environment:
 
 - Web server environment. Application name `capstone`, environment name `catalog-env`.
 - Platform Node.js, platform branch Node.js 24 running on 64bit Amazon Linux 2023, the recommended version.
-- Application code: Upload your code, version label `day-223`, Local file → `capstone-eb.zip`.
+- Application code: Upload your code, version label `day-224`, Local file → `capstone-eb.zip`.
 - Presets: Single instance.
 
 Configure service access:
@@ -91,17 +93,17 @@ cat >> .env <<'EOF'
 USER_AUTH_DATABASE_URL="postgres://postgres:<password>@<rds-endpoint>:5432/auth?sslmode=verify-full&sslrootcert=/home/ec2-user/global-bundle.pem"
 EOF
 npm run typeorm -w apps/catalog -- query "CREATE DATABASE auth" -d dist/data-source.js
-npm run migrate -w apps/user-auth
+npm run build -w apps/user-auth
 ```
 
-The last command creates user-auth's tables and the roles CUSTOMER and ADMIN, and prints three `has been executed successfully` lines.
+The `auth` database starts empty. user-auth creates its tables and the roles CUSTOMER and ADMIN itself when it first starts, in step 6. The build is for step 8, which runs SQL with user-auth's settings.
 
 ## 6. Create the user-auth environment
 
 Elastic Beanstalk → Applications → `capstone` → Create new environment. Everything is as in step 3 except:
 
 - Environment name `auth-env`. Domain: a free name such as `capstone-auth` → Check Availability. The environment's address is then `http://<name>.ap-south-1.elasticbeanstalk.com`, and `<auth-domain>` below stands for its host name.
-- Application code: Existing version → `day-223`.
+- Application code: Existing version → `day-224`.
 - Service access: choose `aws-elasticbeanstalk-service-role` and `aws-elasticbeanstalk-ec2-role`, made in step 3.
 - Environment properties, each with source Plain text:
 
@@ -183,9 +185,37 @@ user-auth registers the client `test-client` each time it starts, with `OIDC_CLI
 
 Get New Access Token. Postman opens user-auth's sign-in page in its own window; sign in as the admin. Back in Postman, copy the access token, not the ID token. In the collection from `docs/api/products.postman_collection.json`, set the variable `baseUrl` to `http://<catalog-domain>` and `token` to the access token, then send Create product. The answer is `201` with the new product: a token from user-auth on Elastic Beanstalk works on the catalog on Elastic Beanstalk. Sent without a token, the same request gets 401.
 
+## 10. Check who can reach the database
+
+After step 8 the instance from step 5 is no longer needed. Terminate it and release its Elastic IP, as in [deploy.md](deploy.md). Then only the two environments' instances are in `ec2-rds-1`.
+
+The security group rules:
+
+| Security group | Attached to | Rule | Port | Who may connect |
+| --- | --- | --- | --- | --- |
+| `rds-ec2-1` | `catalog-db` | Inbound | 5432 | Instances in `ec2-rds-1` |
+| `ec2-rds-1` | The instances of `catalog-env` and `auth-env` | Outbound | 5432 | These instances, to `rds-ec2-1` |
+| The group Elastic Beanstalk made for the environment | That environment's instance | Inbound | 80 | Anyone on the internet |
+
+Check them in the console:
+
+- RDS → Databases → `catalog-db` → Connectivity & security: Publicly accessible No, and VPC security groups shows only `rds-ec2-1`. If `default` is there too, remove it: Modify → Connectivity → Security group → remove `default` → Continue → Apply immediately → Modify DB instance.
+- EC2 → Security Groups → `rds-ec2-1` → Inbound rules: one rule, port 5432, with `ec2-rds-1` as the source.
+- EC2 → Instances → each environment's instance → Security: `ec2-rds-1` and the group Elastic Beanstalk made. One AWS page says that group also opens SSH (22) to the internet; another mentions only port 80. If its inbound rules have a port 22 rule, add it to the table.
+
+On the Mac:
+
+```bash
+nc -vz -G 5 <rds-endpoint> 5432
+```
+
+It fails with `Operation timed out` after 5 seconds: `catalog-db` has no public address, so the laptop cannot reach it. Then repeat steps 4 and 9. The products still load, and an admin's token still creates a product.
+
 ## Deploy a new version
 
 Build the bundle again (step 2). On the `catalog-env` page: Upload and deploy → Choose file → a new version label → Deploy. Then Applications → `capstone` → Application versions → tick the new version → Actions → Deploy → `auth-env` → Deploy.
+
+Each app runs its new migrations as it starts. If one fails, all of them are rolled back and the app does not start, so the health drops from Ok. Deploy the previous version again to recover.
 
 ## Screenshots
 
@@ -212,8 +242,8 @@ With both environments and the database running, that is about $1.01 a day, plus
 
 ## Afterwards
 
-Day 224 runs the migrations on every deploy and limits who can reach the database. If that will not happen the same day, once the screenshots are saved:
+Day 225 draws the deployment and notes the AWS bill while the environments still run. If that will not happen the same day, once the screenshots are saved:
 
 - On each environment's page: Actions → Terminate environment. This deletes its instance and its Elastic IP. The application `capstone` and its versions stay, so the environments can be created again under it with the settings from steps 3 and 6.
-- Terminate the instance from step 5 and release its Elastic IP, as in [deploy.md](deploy.md).
+- If the instance from step 5 still runs, terminate it and release its Elastic IP, as in [deploy.md](deploy.md).
 - Stop the database: RDS → `catalog-db` → Actions → Stop temporarily. RDS starts it again by itself after 7 days.
