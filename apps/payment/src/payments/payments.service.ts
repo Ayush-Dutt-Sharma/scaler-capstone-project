@@ -11,14 +11,14 @@ type Order = { status: string; items: { price: number; quantity: number }[] };
 export class PaymentsService {
   constructor(@InjectRepository(Payment) private readonly payments: Repository<Payment>) {}
 
-  async create(orderId: number, authorization: string) {
+  async create(orderId: number, gateway: PaymentGateway, authorization: string) {
     const order = await this.findOrder(orderId, authorization);
     if (order.status !== 'CREATED') throw new ConflictException(`Order ${orderId} is ${order.status}; only a CREATED order can be paid`);
     const existing = await this.payments.findOneBy({ orderId });
     if (existing) return existing;
     const amount = order.items.reduce((sum, { price, quantity }) => sum + Math.round(price * 100) * quantity, 0);
-    const link = await this.createRazorpayLink(orderId, amount);
-    return this.payments.save({ orderId, amount, gateway: PaymentGateway.RAZORPAY, linkId: link.id, linkUrl: link.short_url });
+    const link = gateway === PaymentGateway.STRIPE ? await this.createStripeLink(orderId, amount) : await this.createRazorpayLink(orderId, amount);
+    return this.payments.save({ orderId, amount, gateway, ...link });
   }
 
   private async findOrder(id: number, authorization: string): Promise<Order> {
@@ -32,7 +32,7 @@ export class PaymentsService {
     return body;
   }
 
-  private async createRazorpayLink(orderId: number, amount: number): Promise<{ id: string; short_url: string }> {
+  private async createRazorpayLink(orderId: number, amount: number) {
     const res = await fetch('https://api.razorpay.com/v1/payment_links/', {
       method: 'POST',
       headers: {
@@ -53,6 +53,26 @@ export class PaymentsService {
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new BadGatewayException(`razorpay answered ${res.status}`, { description: body.error?.description });
-    return body;
+    return { linkId: body.id as string, linkUrl: body.short_url as string };
+  }
+
+  private async createStripeLink(orderId: number, amount: number) {
+    const res = await fetch('https://api.stripe.com/v1/payment_links', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}` },
+      body: new URLSearchParams({
+        'line_items[0][price_data][currency]': 'inr',
+        'line_items[0][price_data][product_data][name]': `Order ${orderId}`,
+        'line_items[0][price_data][unit_amount]': String(amount),
+        'line_items[0][quantity]': '1',
+        'restrictions[completed_sessions][limit]': '1',
+      }),
+      signal: AbortSignal.timeout(15000),
+    }).catch((error) => {
+      throw new BadGatewayException('stripe request failed', { cause: error });
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new BadGatewayException(`stripe answered ${res.status}`, { description: body.error?.message });
+    return { linkId: body.id as string, linkUrl: body.url as string };
   }
 }

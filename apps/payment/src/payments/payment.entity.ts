@@ -2,6 +2,7 @@ import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 
 
 export enum PaymentGateway {
   RAZORPAY = 'RAZORPAY',
+  STRIPE = 'STRIPE',
 }
 
 export enum PaymentStatus {

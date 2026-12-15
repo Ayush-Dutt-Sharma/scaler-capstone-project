@@ -9,7 +9,7 @@ export class PaymentsController {
   constructor(private readonly paymentsService: PaymentsService) {}
 
   @Post()
-  create(@Body() { orderId }: CreatePaymentDto, @Headers('authorization') authorization: string) {
-    return this.paymentsService.create(orderId, authorization);
+  create(@Body() { orderId, gateway }: CreatePaymentDto, @Headers('authorization') authorization: string) {
+    return this.paymentsService.create(orderId, gateway, authorization);
   }
 }
