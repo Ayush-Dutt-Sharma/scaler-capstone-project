@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { BadGatewayException, BadRequestException, ConflictException, HttpException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Payment, PaymentGateway } from './payment.entity.js';
+import { Payment, PaymentGateway, PaymentStatus } from './payment.entity.js';
 
 const ORDER_URL = process.env.ORDER_URL ?? 'http://localhost:3004';
 
@@ -30,6 +30,8 @@ export class PaymentsService {
   async razorpayWebhook(raw?: Buffer, signature?: string) {
     const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
     if (!raw || !secret || !same(createHmac('sha256', secret).update(raw).digest('hex'), signature)) throw new BadRequestException('Invalid webhook signature');
+    const event = JSON.parse(raw.toString());
+    if (event.event === 'payment_link.paid') await this.markPaid(PaymentGateway.RAZORPAY, event.payload.payment_link.entity.id);
   }
 
   async stripeWebhook(raw?: Buffer, signature = '') {
@@ -40,6 +42,22 @@ export class PaymentsService {
     if (!expected || !parts.some(([key, value]) => key === 'v1' && same(expected, value)) || Date.now() / 1000 - Number(t) > 300) {
       throw new BadRequestException('Invalid webhook signature');
     }
+    const { type, data } = JSON.parse(String(raw));
+    if (type === 'checkout.session.completed' && data.object.payment_status === 'paid') await this.markPaid(PaymentGateway.STRIPE, data.object.payment_link);
+  }
+
+  private async markPaid(gateway: PaymentGateway, linkId?: string) {
+    const payment = linkId && (await this.payments.findOneBy({ gateway, linkId, status: PaymentStatus.PENDING }));
+    if (!payment) return;
+    const res = await fetch(`${ORDER_URL}/internal/orders/${payment.orderId}/paid`, {
+      method: 'PATCH',
+      headers: { 'x-service-key': process.env.ORDER_SERVICE_KEY ?? '' },
+      signal: AbortSignal.timeout(5000),
+    }).catch((error) => {
+      throw new BadGatewayException('order request failed', { cause: error });
+    });
+    if (!res.ok && res.status !== 409) throw new BadGatewayException(`order app answered ${res.status}`);
+    await this.payments.update(payment.id, { status: PaymentStatus.SUCCESS });
   }
 
   private async findOrder(id: number, authorization: string): Promise<Order> {
