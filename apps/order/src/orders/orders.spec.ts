@@ -34,6 +34,7 @@ describe('order routes on PostgreSQL', () => {
       migrationsRun: true,
     }).initialize();
     process.env.ORDER_DATABASE_URL = container.getConnectionUri();
+    process.env.ORDER_SERVICE_KEY = 'order-service-key';
     const { AppModule } = await import('../app.module.js');
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -165,5 +166,21 @@ describe('order routes on PostgreSQL', () => {
     const order = await placeOrder(token);
 
     await send('patch', `/orders/${order.id}`, token, { status: 'CREATED' }).expect(400);
+  });
+
+  it('PATCH /internal/orders/:id/paid marks the order PAID only with the service key', async () => {
+    const order = await placeOrder(await bearer(14));
+    const markPaid = (key?: string) => {
+      const req = request(app.getHttpServer()).patch(`/internal/orders/${order.id}/paid`);
+      return key ? req.set('x-service-key', key) : req;
+    };
+
+    await markPaid().expect(401);
+    await markPaid('wrong-service-key').expect(401);
+    delete process.env.ORDER_SERVICE_KEY;
+    await markPaid().expect(401);
+    process.env.ORDER_SERVICE_KEY = 'order-service-key';
+    expect((await markPaid('order-service-key').expect(200)).body.status).toBe('PAID');
+    await markPaid('order-service-key').expect(409);
   });
 });
