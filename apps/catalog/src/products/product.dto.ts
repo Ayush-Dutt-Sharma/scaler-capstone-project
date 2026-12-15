@@ -80,3 +80,13 @@ export class ProductQueryDto extends PriceRangeDto {
   @Matches(/^(id|price),(asc|desc)$/, { message: 'sort must be id or price, then asc or desc, for example price,desc' })
   sort = 'id,asc';
 }
+
+export class ProductSearchDto extends ProductQueryDto {
+  @IsOptional()
+  @IsString()
+  query?: string;
+
+  @IsOptional()
+  @IsString()
+  category?: string;
+}

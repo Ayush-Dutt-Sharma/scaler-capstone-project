@@ -8,7 +8,7 @@ import type {
   PriceRangeDto,
   ProductDto,
   ProductPageDto,
-  ProductQueryDto,
+  ProductSearchDto,
   ProductTitleDto,
 } from './product.dto.js';
 import { Product } from './product.entity.js';
@@ -29,10 +29,13 @@ export class DbProductService implements ProductService {
     @InjectRepository(Category) private readonly categories: Repository<Category>,
   ) {}
 
-  async findAll({ page, size, sort, ...price }: ProductQueryDto): Promise<ProductPageDto> {
+  async findAll({ page, size, sort, query, category, ...price }: ProductSearchDto): Promise<ProductPageDto> {
     const [field, direction] = sort.split(',');
     const order = direction === 'desc' ? 'DESC' : 'ASC';
-    const [products, totalElements] = await this.byPrice(this.withCategory(), price)
+    const search = this.byPrice(this.withCategory(), price);
+    if (query) search.andWhere('product.title ILIKE :query', { query: `%${query.replace(/[\\%_]/g, '\\$&')}%` });
+    if (category) search.andWhere('category.name = :category', { category });
+    const [products, totalElements] = await search
       .orderBy(`product.${field}`, order)
       .addOrderBy('product.id', order)
       .skip(page * size)
