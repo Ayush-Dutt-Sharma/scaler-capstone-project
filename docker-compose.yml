@@ -38,9 +38,20 @@ services:
       - "27017:27017"
     volumes:
       - cart-mongodata:/data/db
+  payment-postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: ${PAYMENT_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${PAYMENT_POSTGRES_PASSWORD}
+      POSTGRES_DB: ${PAYMENT_POSTGRES_DB}
+    ports:
+      - "5435:5432"
+    volumes:
+      - payment-pgdata:/var/lib/postgresql
 
 volumes:
   pgdata:
   user-auth-pgdata:
   order-pgdata:
   cart-mongodata:
+  payment-pgdata:
