@@ -7,8 +7,12 @@ export class WebhooksController {
 
   @Post('razorpay')
   @HttpCode(200)
-  razorpay(@Req() { rawBody }: { rawBody?: Buffer }, @Headers('x-razorpay-signature') signature?: string) {
-    return this.paymentsService.razorpayWebhook(rawBody, signature);
+  razorpay(
+    @Req() { rawBody }: { rawBody?: Buffer },
+    @Headers('x-razorpay-signature') signature?: string,
+    @Headers('x-razorpay-event-id') eventId?: string,
+  ) {
+    return this.paymentsService.razorpayWebhook(rawBody, signature, eventId);
   }
 
   @Post('stripe')

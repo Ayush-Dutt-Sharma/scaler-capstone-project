@@ -3,6 +3,7 @@ import { BadGatewayException, BadRequestException, ConflictException, HttpExcept
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Payment, PaymentGateway, PaymentStatus } from './payment.entity.js';
+import { ProcessedEvent } from './processed-event.entity.js';
 
 const ORDER_URL = process.env.ORDER_URL ?? 'http://localhost:3004';
 
@@ -27,11 +28,11 @@ export class PaymentsService {
     return this.payments.save({ orderId, amount, gateway, ...link });
   }
 
-  async razorpayWebhook(raw?: Buffer, signature?: string) {
+  async razorpayWebhook(raw?: Buffer, signature?: string, eventId?: string) {
     const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
-    if (!raw || !secret || !same(createHmac('sha256', secret).update(raw).digest('hex'), signature)) throw new BadRequestException('Invalid webhook signature');
+    if (!raw || !secret || !eventId || !same(createHmac('sha256', secret).update(raw).digest('hex'), signature)) throw new BadRequestException('Invalid webhook signature');
     const event = JSON.parse(raw.toString());
-    if (event.event === 'payment_link.paid') await this.markPaid(PaymentGateway.RAZORPAY, event.payload.payment_link.entity.id);
+    if (event.event === 'payment_link.paid') await this.markPaid(eventId, PaymentGateway.RAZORPAY, event.payload.payment_link.entity.id);
   }
 
   async stripeWebhook(raw?: Buffer, signature = '') {
@@ -42,22 +43,25 @@ export class PaymentsService {
     if (!expected || !parts.some(([key, value]) => key === 'v1' && same(expected, value)) || Date.now() / 1000 - Number(t) > 300) {
       throw new BadRequestException('Invalid webhook signature');
     }
-    const { type, data } = JSON.parse(String(raw));
-    if (type === 'checkout.session.completed' && data.object.payment_status === 'paid') await this.markPaid(PaymentGateway.STRIPE, data.object.payment_link);
+    const { id, type, data } = JSON.parse(String(raw));
+    if (type === 'checkout.session.completed' && data.object.payment_status === 'paid') await this.markPaid(id, PaymentGateway.STRIPE, data.object.payment_link);
   }
 
-  private async markPaid(gateway: PaymentGateway, linkId?: string) {
-    const payment = linkId && (await this.payments.findOneBy({ gateway, linkId, status: PaymentStatus.PENDING }));
-    if (!payment) return;
-    const res = await fetch(`${ORDER_URL}/internal/orders/${payment.orderId}/paid`, {
-      method: 'PATCH',
-      headers: { 'x-service-key': process.env.ORDER_SERVICE_KEY ?? '' },
-      signal: AbortSignal.timeout(5000),
-    }).catch((error) => {
-      throw new BadGatewayException('order request failed', { cause: error });
+  private markPaid(eventId: string, gateway: PaymentGateway, linkId?: string) {
+    return this.payments.manager.transaction(async (manager) => {
+      const { raw: saved } = await manager.createQueryBuilder().insert().into(ProcessedEvent).values({ id: eventId }).orIgnore().returning('id').execute();
+      const payment = saved.length && linkId && (await manager.findOneBy(Payment, { gateway, linkId, status: PaymentStatus.PENDING }));
+      if (!payment) return;
+      const res = await fetch(`${ORDER_URL}/internal/orders/${payment.orderId}/paid`, {
+        method: 'PATCH',
+        headers: { 'x-service-key': process.env.ORDER_SERVICE_KEY ?? '' },
+        signal: AbortSignal.timeout(5000),
+      }).catch((error) => {
+        throw new BadGatewayException('order request failed', { cause: error });
+      });
+      if (!res.ok && res.status !== 409) throw new BadGatewayException(`order app answered ${res.status}`);
+      await manager.update(Payment, payment.id, { status: PaymentStatus.SUCCESS });
     });
-    if (!res.ok && res.status !== 409) throw new BadGatewayException(`order app answered ${res.status}`);
-    await this.payments.update(payment.id, { status: PaymentStatus.SUCCESS });
   }
 
   private async findOrder(id: number, authorization: string): Promise<Order> {
