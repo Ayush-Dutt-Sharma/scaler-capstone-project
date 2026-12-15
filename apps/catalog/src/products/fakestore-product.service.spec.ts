@@ -30,4 +30,19 @@ describe('FakeStoreProductService', () => {
     expect(await ids(2)).toEqual([2]);
     expect(await page(3)).toEqual({ content: [], totalElements: 5, page: 3, size: 2 });
   });
+
+  it('searches titles in memory for "shirt" in any case, cheapest first, within the category', async () => {
+    const service = setup([
+      { ...lamp, id: 1, title: 'Linen shirt', price: 30, category: 'clothing' },
+      { ...lamp, id: 2, title: 'Desk lamp', price: 5 },
+      { ...lamp, id: 3, title: 'Cotton T-SHIRT', price: 10, category: 'clothing' },
+      { ...lamp, id: 4, title: 'Shirt hanger', price: 2, category: 'home' },
+    ]);
+    const search = (category?: string) => service.findAll({ ...firstPage, sort: 'price,asc', query: 'shirt', category });
+    const titles = async (category?: string) => (await search(category)).content.map(({ title }) => title);
+
+    expect(await titles()).toEqual(['Shirt hanger', 'Cotton T-SHIRT', 'Linen shirt']);
+    expect(await titles('clothing')).toEqual(['Cotton T-SHIRT', 'Linen shirt']);
+    expect(await search('clothing')).toMatchObject({ totalElements: 2 });
+  });
 });

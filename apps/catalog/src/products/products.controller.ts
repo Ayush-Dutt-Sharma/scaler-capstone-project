@@ -1,6 +1,6 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { AdminGuard } from '@capstone/common';
-import { CreateProductDto, PriceRangeDto, ProductQueryDto, UpdateProductDto } from './product.dto.js';
+import { CreateProductDto, PriceRangeDto, ProductQueryDto, ProductSearchDto, UpdateProductDto } from './product.dto.js';
 import { ProductService } from './product.service.js';
 
 @Controller('products')
@@ -10,6 +10,12 @@ export class ProductsController {
   @Get()
   findAll(@Query() query: ProductQueryDto) {
     return this.productsService.findAll(query);
+  }
+
+  @Post('search')
+  @HttpCode(200)
+  search(@Body() search: ProductSearchDto) {
+    return this.productsService.findAll(search);
   }
 
   @Get('categories')

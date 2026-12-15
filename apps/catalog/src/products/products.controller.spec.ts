@@ -161,4 +161,26 @@ describe('ProductsController', () => {
       expect(service.findAll).not.toHaveBeenCalled();
     },
   );
+
+  it('POST /products/search answers 200 with the page and fills in the paging defaults', async () => {
+    const page = { content: [{ id: 1, ...fields }], totalElements: 1, page: 0, size: 10 };
+    service.findAll.mockResolvedValue(page);
+
+    const res = await request(app.getHttpServer())
+      .post('/products/search')
+      .send({ query: 'shirt', category: 'clothing', maxPrice: 50, sort: 'price,asc' })
+      .expect(200);
+
+    expect(res.body).toEqual(page);
+    expect(service.findAll).toHaveBeenCalledWith({ page: 0, size: 10, sort: 'price,asc', query: 'shirt', category: 'clothing', maxPrice: 50 });
+  });
+
+  it.each([{ query: 5 }, { category: ['clothing'] }, { sort: 'title,asc' }, { size: 101 }, { minPrice: -1 }])(
+    'POST /products/search with %j answers 400 without calling the service',
+    async (body) => {
+      await request(app.getHttpServer()).post('/products/search').send(body).expect(400);
+
+      expect(service.findAll).not.toHaveBeenCalled();
+    },
+  );
 });

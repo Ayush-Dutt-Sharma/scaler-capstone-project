@@ -6,7 +6,7 @@ import type {
   PriceRangeDto,
   ProductDto,
   ProductPageDto,
-  ProductQueryDto,
+  ProductSearchDto,
   ProductTitleDto,
 } from './product.dto.js';
 import type { ProductService } from './product.service.js';
@@ -43,10 +43,12 @@ function toFakeStore({ imageUrl, ...rest }: Partial<CreateProductDto>) {
 export class FakeStoreProductService implements ProductService {
   constructor(private readonly fakeStore: FakeStoreClient) {}
 
-  async findAll({ page, size, sort, ...price }: ProductQueryDto): Promise<ProductPageDto> {
+  async findAll({ page, size, sort, query, category, ...price }: ProductSearchDto): Promise<ProductPageDto> {
     const [field, direction] = sort.split(',') as ['id' | 'price', 'asc' | 'desc'];
     const sign = direction === 'desc' ? -1 : 1;
-    const products = inPriceRange(await this.all(), price).sort((a, b) => sign * (a[field] - b[field] || a.id - b.id));
+    const products = inPriceRange(await this.all(), price)
+      .filter((product) => (!query || product.title.toLowerCase().includes(query.toLowerCase())) && (!category || product.category === category))
+      .sort((a, b) => sign * (a[field] - b[field] || a.id - b.id));
     return { content: products.slice(page * size, (page + 1) * size), totalElements: products.length, page, size };
   }
 
