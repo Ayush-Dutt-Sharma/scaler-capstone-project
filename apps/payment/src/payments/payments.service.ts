@@ -1,4 +1,5 @@
-import { BadGatewayException, ConflictException, HttpException, Injectable } from '@nestjs/common';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { BadGatewayException, BadRequestException, ConflictException, HttpException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Payment, PaymentGateway } from './payment.entity.js';
@@ -6,6 +7,11 @@ import { Payment, PaymentGateway } from './payment.entity.js';
 const ORDER_URL = process.env.ORDER_URL ?? 'http://localhost:3004';
 
 type Order = { status: string; items: { price: number; quantity: number }[] };
+
+const same = (expected: string, given = '') => {
+  const [a, b] = [Buffer.from(expected), Buffer.from(given)];
+  return a.length === b.length && timingSafeEqual(a, b);
+};
 
 @Injectable()
 export class PaymentsService {
@@ -19,6 +25,21 @@ export class PaymentsService {
     const amount = order.items.reduce((sum, { price, quantity }) => sum + Math.round(price * 100) * quantity, 0);
     const link = gateway === PaymentGateway.STRIPE ? await this.createStripeLink(orderId, amount) : await this.createRazorpayLink(orderId, amount);
     return this.payments.save({ orderId, amount, gateway, ...link });
+  }
+
+  async razorpayWebhook(raw?: Buffer, signature?: string) {
+    const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+    if (!raw || !secret || !same(createHmac('sha256', secret).update(raw).digest('hex'), signature)) throw new BadRequestException('Invalid webhook signature');
+  }
+
+  async stripeWebhook(raw?: Buffer, signature = '') {
+    const secret = process.env.STRIPE_WEBHOOK_SECRET;
+    const parts = signature.split(',').map((part) => part.split('='));
+    const t = parts.find(([key]) => key === 't')?.[1];
+    const expected = raw && secret && t && createHmac('sha256', secret).update(`${t}.`).update(raw).digest('hex');
+    if (!expected || !parts.some(([key, value]) => key === 'v1' && same(expected, value)) || Date.now() / 1000 - Number(t) > 300) {
+      throw new BadRequestException('Invalid webhook signature');
+    }
   }
 
   private async findOrder(id: number, authorization: string): Promise<Order> {
