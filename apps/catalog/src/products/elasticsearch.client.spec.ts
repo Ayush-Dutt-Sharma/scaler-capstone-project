@@ -72,4 +72,39 @@ describe('ElasticsearchClient', () => {
     await expect(new ElasticsearchClient().createIndex()).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledWith('Could not create the products index: TypeError: fetch failed');
   });
+
+  it('reindexes by recreating the index and loading every product in one bulk request', async () => {
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ acknowledged: true }))
+      .mockResolvedValueOnce(Response.json({ acknowledged: true }))
+      .mockResolvedValueOnce(Response.json({ errors: false, items: [] }));
+    const shirt = { ...lamp, id: 2, title: 'Shirt', category: 'clothes' };
+
+    await new ElasticsearchClient().reindex([lamp, shirt]);
+
+    expect(fetch.mock.calls.map(([url, init]) => `${init?.method} ${url}`)).toEqual([
+      'DELETE http://localhost:9200/products',
+      'PUT http://localhost:9200/products',
+      'POST http://localhost:9200/products/_bulk?refresh=true',
+    ]);
+    expect(fetch.mock.calls[2][1]?.body).toBe(`{"index":{"_id":1}}\n${JSON.stringify(lamp)}\n{"index":{"_id":2}}\n${JSON.stringify(shirt)}\n`);
+  });
+
+  it('fails the reindex when Elasticsearch rejects a product', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ error: { type: 'index_not_found_exception' } }, { status: 404 }))
+      .mockResolvedValueOnce(Response.json({ acknowledged: true }))
+      .mockResolvedValueOnce(Response.json({ errors: true, items: [] }));
+
+    await expect(new ElasticsearchClient().reindex([lamp])).rejects.toThrow('Elasticsearch rejected some products');
+  });
+
+  it('leaves an empty index when there are no products', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ acknowledged: true }));
+
+    await new ElasticsearchClient().reindex([]);
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
 });

@@ -10,6 +10,7 @@
     "start:prod": "node --env-file-if-exists=../../.env dist/main",
     "typeorm": "node --env-file-if-exists=../../.env ../../node_modules/typeorm/cli.js",
     "migrate": "npm run build && npm run typeorm -- migration:run -d dist/data-source.js",
+    "reindex": "npm run build && node --env-file-if-exists=../../.env dist/reindex.js",
     "test": "vitest run"
   },
   "dependencies": {

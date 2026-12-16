@@ -34,6 +34,15 @@ export class ElasticsearchClient {
     return this.tryTo(`remove product ${id} from the index`, () => this.request('DELETE', `/products/_doc/${id}`));
   }
 
+  async reindex(products: ProductDto[]) {
+    await this.request('DELETE', '/products');
+    await this.request('PUT', '/products', JSON.stringify({ mappings }));
+    if (!products.length) return;
+    const lines = products.flatMap((product) => [{ index: { _id: product.id } }, product]);
+    const res = await this.request('POST', '/products/_bulk?refresh=true', lines.map((line) => JSON.stringify(line)).join('\n') + '\n');
+    if ((await res.json()).errors) throw new Error('Elasticsearch rejected some products');
+  }
+
   private async request(method: string, path: string, body?: string) {
     const res = await fetch(ELASTICSEARCH_URL + path, {
       method,

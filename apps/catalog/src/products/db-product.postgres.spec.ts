@@ -98,6 +98,16 @@ describe('DbProductService on PostgreSQL', () => {
     expect(queries).toHaveLength(1);
   });
 
+  it('leaves soft-deleted products out of the groups', async () => {
+    const { id } = await service.create(lamp);
+    await service.create({ ...lamp, title: 'Floor lamp' });
+    await service.remove(id);
+
+    const [{ products }] = await service.findGroupedByCategory();
+
+    expect(products.map((product) => product.title)).toEqual(['Floor lamp']);
+  });
+
   it('pages products by price, most expensive first, with equal prices in id order', async () => {
     for (const price of [20, 10, 30, 20, 40]) await service.create({ ...lamp, price });
     const page = (n: number) => service.findAll({ page: n, size: 2, sort: 'price,desc' });
