@@ -1,13 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { ProductDto } from './product.dto.js';
+import type { ProductDto, ProductPageDto, ProductSearchDto } from './product.dto.js';
 
 const ELASTICSEARCH_URL = process.env.ELASTICSEARCH_URL ?? 'http://localhost:9200';
 
 const mappings = {
   properties: {
     id: { type: 'integer' },
-    title: { type: 'text' },
-    description: { type: 'text' },
+    title: { type: 'text', analyzer: 'english' },
+    description: { type: 'text', analyzer: 'english' },
     price: { type: 'double' },
     imageUrl: { type: 'keyword', index: false },
     category: { type: 'keyword' },
@@ -41,6 +41,25 @@ export class ElasticsearchClient {
     const lines = products.flatMap((product) => [{ index: { _id: product.id } }, product]);
     const res = await this.request('POST', '/products/_bulk?refresh=true', lines.map((line) => JSON.stringify(line)).join('\n') + '\n');
     if ((await res.json()).errors) throw new Error('Elasticsearch rejected some products');
+  }
+
+  async search({ page, size, sort, query, category, minPrice, maxPrice }: ProductSearchDto): Promise<ProductPageDto> {
+    const [field, order] = sort.split(',');
+    const body = {
+      from: page * size,
+      size,
+      track_total_hits: true,
+      query: {
+        bool: {
+          must: query ? [{ multi_match: { query, fields: ['title', 'description'], operator: 'and' } }] : [],
+          filter: [{ range: { price: { gte: minPrice, lte: maxPrice } } }, ...(category ? [{ term: { category } }] : [])],
+        },
+      },
+      sort: [{ [field]: order }, { id: order }],
+    };
+    const res = await this.request('POST', '/products/_search', JSON.stringify(body));
+    const { hits }: { hits: { total: { value: number }; hits: { _source: ProductDto }[] } } = await res.json();
+    return { content: hits.hits.map((hit) => hit._source), totalElements: hits.total.value, page, size };
   }
 
   private async request(method: string, path: string, body?: string) {
