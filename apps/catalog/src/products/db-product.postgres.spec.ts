@@ -8,10 +8,13 @@ import { InheritanceDemo1796638376395 } from '../migrations/1796638376395-Inheri
 import { CategoryProductRelation1796639533840 } from '../migrations/1796639533840-CategoryProductRelation.js';
 import { Category } from './category.entity.js';
 import { DbProductService } from './db-product.service.js';
+import type { ElasticsearchClient } from './elasticsearch.client.js';
+import type { ProductDto } from './product.dto.js';
 import { Product } from './product.entity.js';
 
 const lamp = { title: 'Desk lamp', description: 'LED lamp', price: 20, imageUrl: 'https://example.com/lamp.png', category: 'lamps' };
 const firstPage = { page: 0, size: 10, sort: 'id,asc' };
+const elasticsearch = { save: async (product: ProductDto) => product, remove: async () => {} } as unknown as ElasticsearchClient;
 const queries: string[] = [];
 const logger: Logger = {
   logQuery: (query) => queries.push(query),
@@ -42,7 +45,7 @@ describe('DbProductService on PostgreSQL', () => {
       migrationsRun: true,
       logger,
     }).initialize();
-    service = new DbProductService(dataSource.getRepository(Product), dataSource.getRepository(Category));
+    service = new DbProductService(dataSource.getRepository(Product), dataSource.getRepository(Category), elasticsearch);
   }, 120_000);
 
   afterAll(async () => {
@@ -93,6 +96,16 @@ describe('DbProductService on PostgreSQL', () => {
       ['tables', []],
     ]);
     expect(queries).toHaveLength(1);
+  });
+
+  it('leaves soft-deleted products out of the groups', async () => {
+    const { id } = await service.create(lamp);
+    await service.create({ ...lamp, title: 'Floor lamp' });
+    await service.remove(id);
+
+    const [{ products }] = await service.findGroupedByCategory();
+
+    expect(products.map((product) => product.title)).toEqual(['Floor lamp']);
   });
 
   it('pages products by price, most expensive first, with equal prices in id order', async () => {

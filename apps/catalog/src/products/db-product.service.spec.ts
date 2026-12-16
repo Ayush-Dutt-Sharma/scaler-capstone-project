@@ -3,6 +3,8 @@ import type { Repository } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 import type { Category } from './category.entity.js';
 import { DbProductService } from './db-product.service.js';
+import type { ElasticsearchClient } from './elasticsearch.client.js';
+import type { ProductDto } from './product.dto.js';
 import type { Product } from './product.entity.js';
 
 const lamps = { id: 1, name: 'lamps' } as Category;
@@ -26,8 +28,13 @@ function setup() {
     createQueryBuilder: vi.fn(() => insertCategory),
     findOneByOrFail: vi.fn(async ({ name }: { name: string }) => ({ id: 4, name }) as Category),
   };
-  const service = new DbProductService(products as unknown as Repository<Product>, categories as unknown as Repository<Category>);
-  return { service, products, categories, insertCategory };
+  const elasticsearch = { save: vi.fn(async (product: ProductDto) => product), remove: vi.fn() };
+  const service = new DbProductService(
+    products as unknown as Repository<Product>,
+    categories as unknown as Repository<Category>,
+    elasticsearch as unknown as ElasticsearchClient,
+  );
+  return { service, products, categories, insertCategory, elasticsearch };
 }
 
 describe('DbProductService', () => {
@@ -92,5 +99,17 @@ describe('DbProductService', () => {
     await expect(service.remove(1)).resolves.toEqual({ id: 1, ...fields, category: 'lamps' });
     expect(products.softRemove).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
     expect(loadCategory.mock.invocationCallOrder[0]).toBeLessThan(products.softRemove.mock.invocationCallOrder[0]);
+  });
+
+  it('indexes a product after saving it and takes it out of the index after deleting it', async () => {
+    const { service, products, elasticsearch } = setup();
+
+    const created = await service.create({ ...fields, category: 'lamps' });
+    const updated = await service.update(1, { price: 15 });
+    await service.remove(1);
+
+    expect(elasticsearch.save.mock.calls).toEqual([[created], [updated]]);
+    expect(elasticsearch.remove).toHaveBeenCalledWith(1);
+    expect(products.softRemove.mock.invocationCallOrder[0]).toBeLessThan(elasticsearch.remove.mock.invocationCallOrder[0]);
   });
 });

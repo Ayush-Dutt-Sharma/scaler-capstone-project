@@ -4,6 +4,7 @@ import dataSource from './data-source.js';
 import { HealthController } from './health/health.controller.js';
 import { Category } from './products/category.entity.js';
 import { DbProductService } from './products/db-product.service.js';
+import { ElasticsearchClient } from './products/elasticsearch.client.js';
 import { FakeStoreProductService } from './products/fakestore-product.service.js';
 import { FakeStoreClient } from './products/fakestore.client.js';
 import { Product } from './products/product.entity.js';
@@ -27,6 +28,6 @@ const { imports, service } = productSource();
 @Module({
   imports,
   controllers: [HealthController, ProductsController],
-  providers: [FakeStoreClient, { provide: ProductService, useClass: service }],
+  providers: [FakeStoreClient, ElasticsearchClient, { provide: ProductService, useClass: service }],
 })
 export class AppModule {}
