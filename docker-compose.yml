@@ -48,6 +48,16 @@ services:
       - "5435:5432"
     volumes:
       - payment-pgdata:/var/lib/postgresql
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.6.0
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+    ports:
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
 
 volumes:
   pgdata:
@@ -55,3 +65,4 @@ volumes:
   order-pgdata:
   cart-mongodata:
   payment-pgdata:
+  elasticsearch-data:
