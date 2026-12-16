@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ElasticsearchClient } from './elasticsearch.client.js';
 
 const lamp = { id: 1, title: 'Desk lamp', description: 'LED lamp', price: 20, imageUrl: 'https://example.com/lamp.png', category: 'lamps' };
+const shirt = { ...lamp, id: 2, title: 'Shirt', category: 'clothes' };
 
 describe('ElasticsearchClient', () => {
   afterEach(() => {
@@ -62,7 +63,11 @@ describe('ElasticsearchClient', () => {
       'PUT http://localhost:9200/products',
       'HEAD http://localhost:9200/products',
     ]);
-    expect(JSON.parse(String(fetch.mock.calls[1][1]?.body)).mappings.properties.price).toEqual({ type: 'double' });
+    expect(JSON.parse(String(fetch.mock.calls[1][1]?.body)).mappings.properties).toMatchObject({
+      title: { type: 'text', analyzer: 'english' },
+      description: { type: 'text', analyzer: 'english' },
+      price: { type: 'double' },
+    });
   });
 
   it('lets the app start when Elasticsearch is down', async () => {
@@ -79,7 +84,6 @@ describe('ElasticsearchClient', () => {
       .mockResolvedValueOnce(Response.json({ acknowledged: true }))
       .mockResolvedValueOnce(Response.json({ acknowledged: true }))
       .mockResolvedValueOnce(Response.json({ errors: false, items: [] }));
-    const shirt = { ...lamp, id: 2, title: 'Shirt', category: 'clothes' };
 
     await new ElasticsearchClient().reindex([lamp, shirt]);
 
@@ -106,5 +110,64 @@ describe('ElasticsearchClient', () => {
     await new ElasticsearchClient().reindex([]);
 
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('searches title and description for every word, within the category and price range, sorted and paged', async () => {
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json({ hits: { total: { value: 3, relation: 'eq' }, hits: [{ _source: shirt }, { _source: lamp }] } }));
+
+    const page = await new ElasticsearchClient().search({
+      query: 'cotton shirt',
+      category: 'clothes',
+      minPrice: 10,
+      maxPrice: 50,
+      sort: 'price,desc',
+      page: 1,
+      size: 2,
+    });
+
+    expect(page).toEqual({ content: [shirt, lamp], totalElements: 3, page: 1, size: 2 });
+    expect(fetch).toHaveBeenCalledWith('http://localhost:9200/products/_search', expect.objectContaining({ method: 'POST' }));
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
+      from: 2,
+      size: 2,
+      track_total_hits: true,
+      query: {
+        bool: {
+          must: [{ multi_match: { query: 'cotton shirt', fields: ['title', 'description'], operator: 'and' } }],
+          filter: [{ range: { price: { gte: 10, lte: 50 } } }, { term: { category: 'clothes' } }],
+        },
+      },
+      sort: [{ price: 'desc' }, { id: 'desc' }],
+    });
+  });
+
+  it('searches every product when no words or category are given', async () => {
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json({ hits: { total: { value: 1, relation: 'eq' }, hits: [{ _source: lamp }] } }));
+
+    await expect(new ElasticsearchClient().search({ page: 0, size: 10, sort: 'id,asc' })).resolves.toEqual({
+      content: [lamp],
+      totalElements: 1,
+      page: 0,
+      size: 10,
+    });
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
+      from: 0,
+      size: 10,
+      track_total_hits: true,
+      query: { bool: { must: [], filter: [{ range: { price: {} } }] } },
+      sort: [{ id: 'asc' }, { id: 'asc' }],
+    });
+  });
+
+  it('fails the search when Elasticsearch answers with an error', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ error: { type: 'index_not_found_exception' } }, { status: 404 }));
+
+    await expect(new ElasticsearchClient().search({ page: 0, size: 10, sort: 'id,asc' })).rejects.toThrow(
+      'Elasticsearch answered 404 to POST /products/_search',
+    );
   });
 });
