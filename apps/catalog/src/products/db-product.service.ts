@@ -1,7 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, type SelectQueryBuilder } from 'typeorm';
 import { Category } from './category.entity.js';
+import { ElasticsearchClient } from './elasticsearch.client.js';
 import type {
   CategoryProductsDto,
   CreateProductDto,
@@ -23,11 +24,16 @@ async function toProductDto(product: Product): Promise<ProductDto> {
 }
 
 @Injectable()
-export class DbProductService implements ProductService {
+export class DbProductService implements ProductService, OnModuleInit {
   constructor(
     @InjectRepository(Product) private readonly products: Repository<Product>,
     @InjectRepository(Category) private readonly categories: Repository<Category>,
+    private readonly elasticsearch: ElasticsearchClient,
   ) {}
+
+  onModuleInit() {
+    return this.elasticsearch.createIndex();
+  }
 
   async findAll({ page, size, sort, query, category, ...price }: ProductSearchDto): Promise<ProductPageDto> {
     const [field, direction] = sort.split(',');
@@ -82,7 +88,7 @@ export class DbProductService implements ProductService {
   async create({ category, ...fields }: CreateProductDto): Promise<ProductDto> {
     const product = this.products.create(fields);
     product.category = Promise.resolve(await this.categoryNamed(category));
-    return toProductDto(await this.products.save(product));
+    return this.elasticsearch.save(await toProductDto(await this.products.save(product)));
   }
 
   replace(id: number, product: CreateProductDto): Promise<ProductDto> {
@@ -92,13 +98,14 @@ export class DbProductService implements ProductService {
   async update(id: number, { category, ...changes }: Partial<CreateProductDto>): Promise<ProductDto> {
     const product = await this.byId(id);
     if (category) product.category = Promise.resolve(await this.categoryNamed(category));
-    return toProductDto(await this.products.save(this.products.merge(product, changes)));
+    return this.elasticsearch.save(await toProductDto(await this.products.save(this.products.merge(product, changes))));
   }
 
   async remove(id: number): Promise<ProductDto> {
     const product = await this.byId(id);
     const removed = await toProductDto(product);
     await this.products.softRemove(product);
+    await this.elasticsearch.remove(id);
     return removed;
   }
 
