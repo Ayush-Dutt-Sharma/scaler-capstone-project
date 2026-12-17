@@ -4,12 +4,14 @@ import type {
   PriceRangeDto,
   ProductDto,
   ProductPageDto,
+  ProductQueryDto,
   ProductSearchDto,
   ProductTitleDto,
 } from './product.dto.js';
 
 export abstract class ProductService {
-  abstract findAll(query: ProductSearchDto): Promise<ProductPageDto>;
+  abstract findAll(query: ProductQueryDto): Promise<ProductPageDto>;
+  abstract search(search: ProductSearchDto): Promise<ProductPageDto>;
   abstract findOne(id: number): Promise<ProductDto>;
   abstract findCategories(): Promise<string[]>;
   abstract findGroupedByCategory(): Promise<CategoryProductsDto[]>;

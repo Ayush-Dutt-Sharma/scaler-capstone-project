@@ -22,7 +22,7 @@ const bearer = async (roles: string[], { key = keys.privateKey, audience = 'http
 const serveKeys = () => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(keySet));
 
 describe('ProductsController', () => {
-  const service = { findAll: vi.fn(), findOne: vi.fn(), create: vi.fn() };
+  const service = { findAll: vi.fn(), search: vi.fn(), findOne: vi.fn(), create: vi.fn() };
   let app: INestApplication<App>;
 
   beforeEach(async () => {
@@ -164,7 +164,7 @@ describe('ProductsController', () => {
 
   it('POST /products/search answers 200 with the page and fills in the paging defaults', async () => {
     const page = { content: [{ id: 1, ...fields }], totalElements: 1, page: 0, size: 10 };
-    service.findAll.mockResolvedValue(page);
+    service.search.mockResolvedValue(page);
 
     const res = await request(app.getHttpServer())
       .post('/products/search')
@@ -172,7 +172,7 @@ describe('ProductsController', () => {
       .expect(200);
 
     expect(res.body).toEqual(page);
-    expect(service.findAll).toHaveBeenCalledWith({ page: 0, size: 10, sort: 'price,asc', query: 'shirt', category: 'clothing', maxPrice: 50 });
+    expect(service.search).toHaveBeenCalledWith({ page: 0, size: 10, sort: 'price,asc', query: 'shirt', category: 'clothing', maxPrice: 50 });
   });
 
   it.each([{ query: 5 }, { category: ['clothing'] }, { sort: 'title,asc' }, { size: 101 }, { minPrice: -1 }])(
@@ -180,7 +180,7 @@ describe('ProductsController', () => {
     async (body) => {
       await request(app.getHttpServer()).post('/products/search').send(body).expect(400);
 
-      expect(service.findAll).not.toHaveBeenCalled();
+      expect(service.search).not.toHaveBeenCalled();
     },
   );
 });

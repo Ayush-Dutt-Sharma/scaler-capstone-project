@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { BadGatewayException, Logger } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ElasticsearchClient } from './elasticsearch.client.js';
 
@@ -166,8 +166,6 @@ describe('ElasticsearchClient', () => {
   it('fails the search when Elasticsearch answers with an error', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ error: { type: 'index_not_found_exception' } }, { status: 404 }));
 
-    await expect(new ElasticsearchClient().search({ page: 0, size: 10, sort: 'id,asc' })).rejects.toThrow(
-      'Elasticsearch answered 404 to POST /products/_search',
-    );
+    await expect(new ElasticsearchClient().search({ page: 0, size: 10, sort: 'id,asc' })).rejects.toThrow(BadGatewayException);
   });
 });
