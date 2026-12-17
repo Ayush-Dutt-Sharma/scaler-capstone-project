@@ -8,12 +8,14 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { KafkaProducer } from '../kafka.producer.js';
 import { CreateUserRoleSession1796833669717 } from '../migrations/1796833669717-CreateUserRoleSession.js';
 import { CreateOidcPayloads1796919630000 } from '../migrations/1796919630000-CreateOidcPayloads.js';
 import { NullablePasswordHash1796927247219 } from '../migrations/1796927247219-NullablePasswordHash.js';
 import { OidcAdapter } from '../oidc/oidc.adapter.js';
 
 const password = 'a long test password';
+const publish = vi.fn();
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 const postman = 'https://oauth.pstmn.io/v1/callback';
 const googleKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey;
@@ -52,7 +54,7 @@ describe('auth routes on PostgreSQL', () => {
       redirect_uris: [postman],
     });
     const { AppModule } = await import('../app.module.js');
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(KafkaProducer).useValue({ publish }).compile();
     app = moduleRef.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
     app.use('/oidc', app.get(Provider).callback());
@@ -68,6 +70,7 @@ describe('auth routes on PostgreSQL', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    publish.mockClear();
   });
 
   const post = (path: string, body: object = {}, token?: string) => {
@@ -151,12 +154,14 @@ describe('auth routes on PostgreSQL', () => {
     const [{ passwordHash }] = await dataSource.query('SELECT "passwordHash" FROM users WHERE email = $1', ['new@example.com']);
     expect(passwordHash).toMatch(/^\$2[aby]\$10\$/);
     expect(passwordHash).not.toContain(password);
+    expect(publish).toHaveBeenCalledExactlyOnceWith('user.signed-up', String(res.body.id), { id: res.body.id, email: 'new@example.com' });
   });
 
   it('POST /auth/signup answers 409 for an e-mail that is already registered', async () => {
     await post('/auth/signup', { email: 'twice@example.com', password }).expect(201);
 
     await post('/auth/signup', { email: 'twice@example.com', password }).expect(409);
+    expect(publish).toHaveBeenCalledOnce();
   });
 
   it('POST /auth/signup ignores a roles field and gives only CUSTOMER', async () => {
@@ -323,6 +328,7 @@ describe('auth routes on PostgreSQL', () => {
     expect(await dataSource.query('SELECT email, "passwordHash" FROM users WHERE id = $1', [claims.userId])).toEqual([
       { email: 'google@example.com', passwordHash: null },
     ]);
+    expect(publish).toHaveBeenCalledExactlyOnceWith('user.signed-up', String(claims.userId), { id: claims.userId, email: 'google@example.com' });
     await post('/auth/login', { email: 'google@example.com', password }).expect(401);
   });
 
@@ -333,6 +339,7 @@ describe('auth routes on PostgreSQL', () => {
     const { params } = await signInWithGoogle();
 
     expect(decodeJwt(await accessToken(params.get('code')!)).userId).toBe(user.id);
+    expect(publish).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -345,5 +352,6 @@ describe('auth routes on PostgreSQL', () => {
 
     expect(params.get('error')).toBe('access_denied');
     expect(await dataSource.query('SELECT id FROM users WHERE email = $1', ['unverified@example.com'])).toEqual([]);
+    expect(publish).not.toHaveBeenCalled();
   });
 });

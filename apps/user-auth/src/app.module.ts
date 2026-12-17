@@ -8,6 +8,7 @@ import { Role } from './auth/role.entity.js';
 import { Session } from './auth/session.entity.js';
 import { User } from './auth/user.entity.js';
 import dataSource from './data-source.js';
+import { KafkaProducer } from './kafka.producer.js';
 import { InteractionController } from './oidc/interaction.controller.js';
 import { oidcProvider } from './oidc/oidc.provider.js';
 
@@ -20,7 +21,7 @@ const { doubleCsrfProtection } = doubleCsrf({
 @Module({
   imports: [TypeOrmModule.forRoot(dataSource.options), TypeOrmModule.forFeature([User, Role, Session])],
   controllers: [AuthController, InteractionController],
-  providers: [AuthService, oidcProvider],
+  providers: [AuthService, oidcProvider, KafkaProducer],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

@@ -7,6 +7,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
+import { KafkaProducer } from '../kafka.producer.js';
 import { CreatePayment1797333738533 } from '../migrations/1797333738533-CreatePayment.js';
 import { AddStripeGateway1797346657565 } from '../migrations/1797346657565-AddStripeGateway.js';
 import { AddProcessedEvents1797346880018 } from '../migrations/1797346880018-AddProcessedEvents.js';
@@ -21,9 +22,15 @@ const bearer = async (userId: number) =>
     .setExpirationTime('5m')
     .sign(keys.privateKey)}`;
 const hmac = (secret: string, text: string) => createHmac('sha256', secret).update(text).digest('hex');
-const razorpayEvent = (event: string, linkId: string) => JSON.stringify({ event, payload: { payment_link: { entity: { id: linkId } } } });
+const publish = vi.fn();
+const razorpayEvent = (event: string, linkId: string) =>
+  JSON.stringify({ event, payload: { payment_link: { entity: { id: linkId } }, payment: { entity: { email: 'buyer@example.com' } } } });
 const stripeEvent = (id: string, linkId: string, paymentStatus = 'paid') =>
-  JSON.stringify({ id, type: 'checkout.session.completed', data: { object: { payment_link: linkId, payment_status: paymentStatus } } });
+  JSON.stringify({
+    id,
+    type: 'checkout.session.completed',
+    data: { object: { payment_link: linkId, payment_status: paymentStatus, customer_details: { email: 'buyer@example.com' } } },
+  });
 const stripeSignature = (body: string, { t = Math.floor(Date.now() / 1000), secret = 'whsec_test' } = {}) => ({
   'stripe-signature': `t=${t},v1=${hmac(secret, `${t}.${body}`)}`,
 });
@@ -54,7 +61,7 @@ describe('payment routes on PostgreSQL', () => {
     process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test';
     process.env.ORDER_SERVICE_KEY = 'order-service-key';
     const { AppModule } = await import('../app.module.js');
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(KafkaProducer).useValue({ publish }).compile();
     app = moduleRef.createNestApplication({ rawBody: true });
     app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
     await app.init();
@@ -96,6 +103,7 @@ describe('payment routes on PostgreSQL', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    publish.mockClear();
   });
 
   const pay = (body: object, token?: string) => {
@@ -207,6 +215,7 @@ describe('payment routes on PostgreSQL', () => {
     expect(marks).toHaveLength(1);
     expect(marks[0]?.method).toBe('PATCH');
     expect(new Headers(marks[0]?.headers).get('x-service-key')).toBe('order-service-key');
+    expect(publish).toHaveBeenCalledExactlyOnceWith('payment.succeeded', '8', { orderId: 8, amount: 7997, email: 'buyer@example.com' });
   });
 
   it('a Stripe webhook with a bad or old signature answers 400; a signed paid session marks the payment SUCCESS and the order PAID once', async () => {
@@ -228,6 +237,7 @@ describe('payment routes on PostgreSQL', () => {
     await webhook('stripe', paid, stripeSignature(paid)).expect(200);
     expect(await rows(9)).toEqual([{ amount: 7997, status: 'SUCCESS' }]);
     expect(callsTo('http://localhost:3004/internal/orders/9/paid')).toHaveLength(1);
+    expect(publish).toHaveBeenCalledExactlyOnceWith('payment.succeeded', '9', { orderId: 9, amount: 7997, email: 'buyer@example.com' });
   });
 
   it('when the order app fails the webhook answers 502 and the retry is handled; a 409 from the order app counts as done', async () => {
@@ -238,10 +248,12 @@ describe('payment routes on PostgreSQL', () => {
     orderPaidStatus = 500;
     await webhook('razorpay', paid, signed).expect(502);
     expect(await rows(10)).toEqual([{ amount: 7997, status: 'PENDING' }]);
+    expect(publish).not.toHaveBeenCalled();
     orderPaidStatus = 409;
     await webhook('razorpay', paid, signed).expect(200);
     expect(await rows(10)).toEqual([{ amount: 7997, status: 'SUCCESS' }]);
     expect(callsTo('http://localhost:3004/internal/orders/10/paid')).toHaveLength(2);
+    expect(publish).toHaveBeenCalledOnce();
   });
 
   it('an event ID that is already in processed_events changes nothing', async () => {
@@ -252,5 +264,6 @@ describe('payment routes on PostgreSQL', () => {
     await webhook('razorpay', paid, { 'x-razorpay-event-id': 'rzp_evt_4', 'x-razorpay-signature': hmac('rzp-webhook-secret', paid) }).expect(200);
     expect(await rows(11)).toEqual([{ amount: 7997, status: 'PENDING' }]);
     expect(callsTo('http://localhost:3004/internal/')).toHaveLength(0);
+    expect(publish).not.toHaveBeenCalled();
   });
 });
