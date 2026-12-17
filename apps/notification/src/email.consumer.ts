@@ -18,7 +18,7 @@ export class EmailConsumer implements OnModuleInit, OnModuleDestroy {
   private readonly consumer = new KafkaJS.Kafka({
     'broker.address.family': 'v4',
     kafkaJS: { brokers: (process.env.KAFKA_BROKERS ?? 'localhost:9092').split(',') },
-  }).consumer({ kafkaJS: { groupId: 'email-service', fromBeginning: true } });
+  }).consumer({ 'topic.metadata.refresh.interval.ms': 10000, kafkaJS: { groupId: 'email-service', fromBeginning: true } });
   private readonly mailer = createTransport(process.env.SMTP_URL);
 
   async onModuleInit() {

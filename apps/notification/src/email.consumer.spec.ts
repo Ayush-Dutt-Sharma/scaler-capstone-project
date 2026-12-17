@@ -37,8 +37,8 @@ describe('EmailConsumer', () => {
     vi.unstubAllEnvs();
   });
 
-  it('joins consumer group email-service and reads both topics from the beginning', () => {
-    expect(kafka.newConsumer).toHaveBeenCalledWith({ kafkaJS: { groupId: 'email-service', fromBeginning: true } });
+  it('joins consumer group email-service, reads both topics from the beginning and looks for new topics every 10 s', () => {
+    expect(kafka.newConsumer).toHaveBeenCalledWith({ 'topic.metadata.refresh.interval.ms': 10000, kafkaJS: { groupId: 'email-service', fromBeginning: true } });
     expect(kafka.consumer.connect).toHaveBeenCalledOnce();
     expect(kafka.consumer.subscribe).toHaveBeenCalledWith({ topics: ['user.signed-up', 'payment.succeeded'] });
     expect(mail.createTransport).toHaveBeenCalledWith('smtp://localhost:2525');
