@@ -38,7 +38,7 @@ describe('FakeStoreProductService', () => {
       { ...lamp, id: 3, title: 'Cotton T-SHIRT', price: 10, category: 'clothing' },
       { ...lamp, id: 4, title: 'Shirt hanger', price: 2, category: 'home' },
     ]);
-    const search = (category?: string) => service.findAll({ ...firstPage, sort: 'price,asc', query: 'shirt', category });
+    const search = (category?: string) => service.search({ ...firstPage, sort: 'price,asc', query: 'shirt', category });
     const titles = async (category?: string) => (await search(category)).content.map(({ title }) => title);
 
     expect(await titles()).toEqual(['Shirt hanger', 'Cotton T-SHIRT', 'Linen shirt']);
