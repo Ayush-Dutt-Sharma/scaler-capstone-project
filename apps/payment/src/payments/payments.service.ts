@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { BadGatewayException, BadRequestException, ConflictException, HttpException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { KafkaProducer } from '../kafka.producer.js';
 import { Payment, PaymentGateway, PaymentStatus } from './payment.entity.js';
 import { ProcessedEvent } from './processed-event.entity.js';
 
@@ -16,7 +17,10 @@ const same = (expected: string, given = '') => {
 
 @Injectable()
 export class PaymentsService {
-  constructor(@InjectRepository(Payment) private readonly payments: Repository<Payment>) {}
+  constructor(
+    @InjectRepository(Payment) private readonly payments: Repository<Payment>,
+    private readonly kafka: KafkaProducer,
+  ) {}
 
   async create(orderId: number, gateway: PaymentGateway, authorization: string) {
     const order = await this.findOrder(orderId, authorization);
@@ -32,7 +36,9 @@ export class PaymentsService {
     const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
     if (!raw || !secret || !eventId || !same(createHmac('sha256', secret).update(raw).digest('hex'), signature)) throw new BadRequestException('Invalid webhook signature');
     const event = JSON.parse(raw.toString());
-    if (event.event === 'payment_link.paid') await this.markPaid(eventId, PaymentGateway.RAZORPAY, event.payload.payment_link.entity.id);
+    if (event.event === 'payment_link.paid') {
+      await this.markPaid(eventId, PaymentGateway.RAZORPAY, event.payload.payment_link.entity.id, event.payload.payment?.entity.email);
+    }
   }
 
   async stripeWebhook(raw?: Buffer, signature = '') {
@@ -44,11 +50,13 @@ export class PaymentsService {
       throw new BadRequestException('Invalid webhook signature');
     }
     const { id, type, data } = JSON.parse(String(raw));
-    if (type === 'checkout.session.completed' && data.object.payment_status === 'paid') await this.markPaid(id, PaymentGateway.STRIPE, data.object.payment_link);
+    if (type === 'checkout.session.completed' && data.object.payment_status === 'paid') {
+      await this.markPaid(id, PaymentGateway.STRIPE, data.object.payment_link, data.object.customer_details?.email);
+    }
   }
 
-  private markPaid(eventId: string, gateway: PaymentGateway, linkId?: string) {
-    return this.payments.manager.transaction(async (manager) => {
+  private async markPaid(eventId: string, gateway: PaymentGateway, linkId?: string, email?: string) {
+    const paid = await this.payments.manager.transaction(async (manager) => {
       const { raw: saved } = await manager.createQueryBuilder().insert().into(ProcessedEvent).values({ id: eventId }).orIgnore().returning('id').execute();
       const payment = saved.length && linkId && (await manager.findOneBy(Payment, { gateway, linkId, status: PaymentStatus.PENDING }));
       if (!payment) return;
@@ -61,7 +69,9 @@ export class PaymentsService {
       });
       if (!res.ok && res.status !== 409) throw new BadGatewayException(`order app answered ${res.status}`);
       await manager.update(Payment, payment.id, { status: PaymentStatus.SUCCESS });
+      return payment;
     });
+    if (paid) this.kafka.publish('payment.succeeded', String(paid.orderId), { orderId: paid.orderId, amount: paid.amount, email });
   }
 
   private async findOrder(id: number, authorization: string): Promise<Order> {

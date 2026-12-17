@@ -37,23 +37,34 @@ describe('EmailConsumer', () => {
     vi.unstubAllEnvs();
   });
 
-  it('joins consumer group email-service and reads user.signed-up from the beginning', () => {
+  it('joins consumer group email-service and reads both topics from the beginning', () => {
     expect(kafka.newConsumer).toHaveBeenCalledWith({ kafkaJS: { groupId: 'email-service', fromBeginning: true } });
     expect(kafka.consumer.connect).toHaveBeenCalledOnce();
-    expect(kafka.consumer.subscribe).toHaveBeenCalledWith({ topics: ['user.signed-up'] });
+    expect(kafka.consumer.subscribe).toHaveBeenCalledWith({ topics: ['user.signed-up', 'payment.succeeded'] });
     expect(mail.createTransport).toHaveBeenCalledWith('smtp://localhost:2525');
   });
 
   it('sends the welcome e-mail to a user who signed up', async () => {
     const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
-    await eachMessage(message('user.signed-up', JSON.stringify({ id: 7, email: 'new@example.com' })));
+    await eachMessage(message('user.signed-up', JSON.stringify({ id: 7, email: 'new@example.com' }), '4'));
     expect(mail.sendMail).toHaveBeenCalledExactlyOnceWith({
       from: 'Shop <shop@example.com>',
       to: 'new@example.com',
       subject: 'Welcome! Your account is ready',
       text: expect.stringContaining('Your account is ready'),
     });
-    expect(log).toHaveBeenCalledWith('Sent the welcome e-mail to user 7');
+    expect(log).toHaveBeenCalledWith('Sent the user.signed-up e-mail at offset 4');
+  });
+
+  it('sends a receipt for a payment to the e-mail the payer gave', async () => {
+    vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
+    await eachMessage(message('payment.succeeded', JSON.stringify({ orderId: 12, amount: 7997, email: 'buyer@example.com' })));
+    expect(mail.sendMail).toHaveBeenCalledExactlyOnceWith({
+      from: 'Shop <shop@example.com>',
+      to: 'buyer@example.com',
+      subject: 'Receipt for order 12',
+      text: expect.stringContaining('payment of ₹79.97 for order 12'),
+    });
   });
 
   it('logs and skips an e-mail that cannot be sent', async () => {
