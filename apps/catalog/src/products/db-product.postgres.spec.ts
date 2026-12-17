@@ -127,31 +127,4 @@ describe('DbProductService on PostgreSQL', () => {
     expect(content.map(({ price }) => price)).toEqual([20]);
     expect(totalElements).toBe(3);
   });
-
-  it('searches titles for "shirt" in any case, cheapest first, within the category and price range', async () => {
-    const products = [
-      ['Linen shirt', 30, 'clothing'],
-      ['Desk lamp', 5, 'lamps'],
-      ['Cotton T-SHIRT', 10, 'clothing'],
-      ['Shirt hanger', 2, 'home'],
-      ['Flannel Shirt', 50, 'clothing'],
-    ] as const;
-    for (const [title, price, category] of products) await service.create({ ...lamp, title, price, category });
-    const search = (filters: { page?: number; category?: string; maxPrice?: number }) =>
-      service.findAll({ page: 0, size: 2, sort: 'price,asc', query: 'shirt', ...filters });
-    const titles = async (filters = {}) => (await search(filters)).content.map(({ title }) => title);
-
-    expect(await titles()).toEqual(['Shirt hanger', 'Cotton T-SHIRT']);
-    expect(await search({ page: 1 })).toMatchObject({ content: [{ title: 'Linen shirt' }, { title: 'Flannel Shirt' }], totalElements: 4 });
-    expect(await titles({ category: 'clothing' })).toEqual(['Cotton T-SHIRT', 'Linen shirt']);
-    expect(await search({ category: 'clothing', maxPrice: 30 })).toMatchObject({ totalElements: 2 });
-  });
-
-  it('treats % and _ in the search text as plain characters', async () => {
-    for (const title of ['Desk lamp', '50% off lamp', 'lamp_2']) await service.create({ ...lamp, title });
-    const titles = async (query: string) => (await service.findAll({ ...firstPage, query })).content.map(({ title }) => title);
-
-    expect(await titles('%')).toEqual(['50% off lamp']);
-    expect(await titles('_')).toEqual(['lamp_2']);
-  });
 });

@@ -28,7 +28,7 @@ function setup() {
     createQueryBuilder: vi.fn(() => insertCategory),
     findOneByOrFail: vi.fn(async ({ name }: { name: string }) => ({ id: 4, name }) as Category),
   };
-  const elasticsearch = { save: vi.fn(async (product: ProductDto) => product), remove: vi.fn() };
+  const elasticsearch = { save: vi.fn(async (product: ProductDto) => product), remove: vi.fn(), search: vi.fn() };
   const service = new DbProductService(
     products as unknown as Repository<Product>,
     categories as unknown as Repository<Category>,
@@ -111,5 +111,15 @@ describe('DbProductService', () => {
     expect(elasticsearch.save.mock.calls).toEqual([[created], [updated]]);
     expect(elasticsearch.remove).toHaveBeenCalledWith(1);
     expect(products.softRemove.mock.invocationCallOrder[0]).toBeLessThan(elasticsearch.remove.mock.invocationCallOrder[0]);
+  });
+
+  it('sends a search to Elasticsearch and returns its page', async () => {
+    const { service, elasticsearch } = setup();
+    const page = { content: [{ id: 1, ...fields, category: 'lamps' }], totalElements: 1, page: 0, size: 10 };
+    const search = { page: 0, size: 10, sort: 'id,asc', query: 'lamp' };
+    elasticsearch.search.mockResolvedValue(page);
+
+    await expect(service.search(search)).resolves.toBe(page);
+    expect(elasticsearch.search).toHaveBeenCalledWith(search);
   });
 });

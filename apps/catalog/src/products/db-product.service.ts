@@ -9,6 +9,7 @@ import type {
   PriceRangeDto,
   ProductDto,
   ProductPageDto,
+  ProductQueryDto,
   ProductSearchDto,
   ProductTitleDto,
 } from './product.dto.js';
@@ -35,19 +36,20 @@ export class DbProductService implements ProductService, OnModuleInit {
     return this.elasticsearch.createIndex();
   }
 
-  async findAll({ page, size, sort, query, category, ...price }: ProductSearchDto): Promise<ProductPageDto> {
+  async findAll({ page, size, sort, ...price }: ProductQueryDto): Promise<ProductPageDto> {
     const [field, direction] = sort.split(',');
     const order = direction === 'desc' ? 'DESC' : 'ASC';
-    const search = this.byPrice(this.withCategory(), price);
-    if (query) search.andWhere('product.title ILIKE :query', { query: `%${query.replace(/[\\%_]/g, '\\$&')}%` });
-    if (category) search.andWhere('category.name = :category', { category });
-    const [products, totalElements] = await search
+    const [products, totalElements] = await this.byPrice(this.withCategory(), price)
       .orderBy(`product.${field}`, order)
       .addOrderBy('product.id', order)
       .skip(page * size)
       .take(size)
       .getManyAndCount();
     return { content: await Promise.all(products.map(toProductDto)), totalElements, page, size };
+  }
+
+  search(search: ProductSearchDto): Promise<ProductPageDto> {
+    return this.elasticsearch.search(search);
   }
 
   async findOne(id: number): Promise<ProductDto> {

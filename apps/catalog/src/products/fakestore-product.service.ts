@@ -52,6 +52,10 @@ export class FakeStoreProductService implements ProductService {
     return { content: products.slice(page * size, (page + 1) * size), totalElements: products.length, page, size };
   }
 
+  search(search: ProductSearchDto): Promise<ProductPageDto> {
+    return this.findAll(search);
+  }
+
   findOne(id: number): Promise<ProductDto> {
     return this.byId(id);
   }

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Injectable, Logger } from '@nestjs/common';
 import type { ProductDto, ProductPageDto, ProductSearchDto } from './product.dto.js';
 
 const ELASTICSEARCH_URL = process.env.ELASTICSEARCH_URL ?? 'http://localhost:9200';
@@ -43,7 +43,17 @@ export class ElasticsearchClient {
     if ((await res.json()).errors) throw new Error('Elasticsearch rejected some products');
   }
 
-  async search({ page, size, sort, query, category, minPrice, maxPrice }: ProductSearchDto): Promise<ProductPageDto> {
+  async search(search: ProductSearchDto): Promise<ProductPageDto> {
+    if ((search.page + 1) * search.size > 10_000) throw new BadRequestException('Search can only reach the first 10000 results');
+    try {
+      const page = await this.find(search);
+      return page.totalElements || !search.query ? page : await this.find(search, 'AUTO');
+    } catch (error) {
+      throw new BadGatewayException('Elasticsearch request failed', { cause: error });
+    }
+  }
+
+  private async find({ page, size, sort, query, category, minPrice, maxPrice }: ProductSearchDto, fuzziness?: string): Promise<ProductPageDto> {
     const [field, order] = sort.split(',');
     const body = {
       from: page * size,
@@ -51,7 +61,7 @@ export class ElasticsearchClient {
       track_total_hits: true,
       query: {
         bool: {
-          must: query ? [{ multi_match: { query, fields: ['title', 'description'], operator: 'and' } }] : [],
+          must: query ? [{ multi_match: { query, fields: ['title', 'description'], operator: 'and', fuzziness } }] : [],
           filter: [{ range: { price: { gte: minPrice, lte: maxPrice } } }, ...(category ? [{ term: { category } }] : [])],
         },
       },

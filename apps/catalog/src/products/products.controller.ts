@@ -15,7 +15,7 @@ export class ProductsController {
   @Post('search')
   @HttpCode(200)
   search(@Body() search: ProductSearchDto) {
-    return this.productsService.findAll(search);
+    return this.productsService.search(search);
   }
 
   @Get('categories')

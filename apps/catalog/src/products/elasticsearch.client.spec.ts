@@ -1,9 +1,11 @@
-import { Logger } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Logger } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ElasticsearchClient } from './elasticsearch.client.js';
 
 const lamp = { id: 1, title: 'Desk lamp', description: 'LED lamp', price: 20, imageUrl: 'https://example.com/lamp.png', category: 'lamps' };
 const shirt = { ...lamp, id: 2, title: 'Shirt', category: 'clothes' };
+const answer = (...products: (typeof lamp)[]) => async () =>
+  Response.json({ hits: { total: { value: products.length, relation: 'eq' }, hits: products.map((product) => ({ _source: product })) } });
 
 describe('ElasticsearchClient', () => {
   afterEach(() => {
@@ -166,8 +168,41 @@ describe('ElasticsearchClient', () => {
   it('fails the search when Elasticsearch answers with an error', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ error: { type: 'index_not_found_exception' } }, { status: 404 }));
 
-    await expect(new ElasticsearchClient().search({ page: 0, size: 10, sort: 'id,asc' })).rejects.toThrow(
-      'Elasticsearch answered 404 to POST /products/_search',
-    );
+    await expect(new ElasticsearchClient().search({ page: 0, size: 10, sort: 'id,asc' })).rejects.toThrow(BadGatewayException);
+  });
+
+  it('tries again with fuzziness when the exact words find nothing, so "shrt" still finds shirts', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(answer()).mockImplementationOnce(answer(shirt));
+
+    await expect(new ElasticsearchClient().search({ page: 0, size: 10, sort: 'id,asc', query: 'shrt' })).resolves.toEqual({
+      content: [shirt],
+      totalElements: 1,
+      page: 0,
+      size: 10,
+    });
+    expect(fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).query.bool.must)).toEqual([
+      [{ multi_match: { query: 'shrt', fields: ['title', 'description'], operator: 'and' } }],
+      [{ multi_match: { query: 'shrt', fields: ['title', 'description'], operator: 'and', fuzziness: 'AUTO' } }],
+    ]);
+  });
+
+  it.each([
+    ['the exact words find products', { query: 'lamp' }, [lamp]],
+    ['there are no words to correct', { category: 'hats' }, []],
+  ])('searches only once when %s', async (_, filters, products) => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(answer(...products));
+
+    await new ElasticsearchClient().search({ page: 0, size: 10, sort: 'id,asc', ...filters });
+
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('refuses a page past the first 10000 results without asking Elasticsearch', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(answer());
+    const client = new ElasticsearchClient();
+
+    await expect(client.search({ page: 99, size: 100, sort: 'id,asc' })).resolves.toMatchObject({ page: 99, size: 100 });
+    await expect(client.search({ page: 100, size: 100, sort: 'id,asc' })).rejects.toThrow(BadRequestException);
+    expect(fetch).toHaveBeenCalledOnce();
   });
 });
