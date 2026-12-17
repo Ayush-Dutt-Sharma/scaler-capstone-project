@@ -6,6 +6,10 @@ const kafka = vi.hoisted(() => {
   const consumer = { connect: vi.fn(), subscribe: vi.fn(), run: vi.fn(), disconnect: vi.fn() };
   return { consumer, newConsumer: vi.fn(() => consumer) };
 });
+const mail = vi.hoisted(() => {
+  const sendMail = vi.fn();
+  return { sendMail, createTransport: vi.fn(() => ({ sendMail })) };
+});
 vi.mock('@confluentinc/kafka-javascript', () => ({
   KafkaJS: {
     Kafka: vi.fn(function () {
@@ -13,6 +17,7 @@ vi.mock('@confluentinc/kafka-javascript', () => ({
     }),
   },
 }));
+vi.mock('nodemailer', () => ({ createTransport: mail.createTransport }));
 
 const message = (topic: string, value: string, offset = '0') => ({ topic, message: { value: Buffer.from(value), offset } });
 
@@ -20,6 +25,8 @@ describe('EmailConsumer', () => {
   let eachMessage: (payload: ReturnType<typeof message>) => Promise<void>;
 
   beforeEach(async () => {
+    vi.stubEnv('SMTP_URL', 'smtp://localhost:2525');
+    vi.stubEnv('MAIL_FROM', 'Shop <shop@example.com>');
     await new EmailConsumer().onModuleInit();
     eachMessage = kafka.consumer.run.mock.lastCall![0].eachMessage;
   });
@@ -27,18 +34,34 @@ describe('EmailConsumer', () => {
   afterEach(() => {
     vi.clearAllMocks();
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it('joins consumer group email-service and reads user.signed-up from the beginning', () => {
     expect(kafka.newConsumer).toHaveBeenCalledWith({ kafkaJS: { groupId: 'email-service', fromBeginning: true } });
     expect(kafka.consumer.connect).toHaveBeenCalledOnce();
     expect(kafka.consumer.subscribe).toHaveBeenCalledWith({ topics: ['user.signed-up'] });
+    expect(mail.createTransport).toHaveBeenCalledWith('smtp://localhost:2525');
   });
 
-  it('reads a user.signed-up event', async () => {
+  it('sends the welcome e-mail to a user who signed up', async () => {
     const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
     await eachMessage(message('user.signed-up', JSON.stringify({ id: 7, email: 'new@example.com' })));
-    expect(log).toHaveBeenCalledWith('User 7 signed up');
+    expect(mail.sendMail).toHaveBeenCalledExactlyOnceWith({
+      from: 'Shop <shop@example.com>',
+      to: 'new@example.com',
+      subject: 'Welcome! Your account is ready',
+      text: expect.stringContaining('Your account is ready'),
+    });
+    expect(log).toHaveBeenCalledWith('Sent the welcome e-mail to user 7');
+  });
+
+  it('logs and skips an e-mail that cannot be sent', async () => {
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    const refused = new Error('connection refused');
+    mail.sendMail.mockRejectedValueOnce(refused);
+    await expect(eachMessage(message('user.signed-up', JSON.stringify({ id: 7, email: 'new@example.com' }), '5'))).resolves.toBeUndefined();
+    expect(error).toHaveBeenCalledWith('Could not handle user.signed-up at offset 5', refused);
   });
 
   it('logs and skips a message it cannot read, so the consumer does not stop', async () => {
