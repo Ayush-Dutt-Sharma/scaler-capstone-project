@@ -7,6 +7,7 @@ import { OidcAdapter } from './oidc/oidc.adapter.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  app.enableShutdownHooks();
   app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
   await new OidcAdapter('Client', app.get(DataSource)).upsert('test-client', {
     client_id: 'test-client',

@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import { errors, jwtVerify, SignJWT } from 'jose';
 import { createHash, randomUUID } from 'node:crypto';
 import { Repository } from 'typeorm';
+import { KafkaProducer } from '../kafka.producer.js';
 import { CredentialsDto } from './auth.dto.js';
 import { Role } from './role.entity.js';
 import { Session, SessionStatus } from './session.entity.js';
@@ -21,15 +22,12 @@ export class AuthService {
     @InjectRepository(User) private readonly users: Repository<User>,
     @InjectRepository(Role) private readonly roles: Repository<Role>,
     @InjectRepository(Session) private readonly sessions: Repository<Session>,
+    private readonly kafka: KafkaProducer,
   ) {}
 
   async signup({ email, password }: CredentialsDto) {
     if (await this.users.existsBy({ email })) throw new ConflictException(`${email} is already registered`);
-    const user = await this.users.save({
-      email,
-      passwordHash: await bcrypt.hash(password, 10),
-      roles: [await this.roles.findOneByOrFail({ name: 'CUSTOMER' })],
-    });
+    const user = await this.create(email, await bcrypt.hash(password, 10));
     return { id: user.id, email: user.email };
   }
 
@@ -39,10 +37,13 @@ export class AuthService {
   }
 
   async findOrCreate(email: string) {
-    return (
-      (await this.users.findOneBy({ email })) ??
-      this.users.save({ email, roles: [await this.roles.findOneByOrFail({ name: 'CUSTOMER' })] })
-    );
+    return (await this.users.findOneBy({ email })) ?? this.create(email);
+  }
+
+  private async create(email: string, passwordHash?: string) {
+    const user = await this.users.save({ email, passwordHash, roles: [await this.roles.findOneByOrFail({ name: 'CUSTOMER' })] });
+    this.kafka.publish('user.signed-up', String(user.id), { id: user.id, email });
+    return user;
   }
 
   async login(credentials: CredentialsDto) {
