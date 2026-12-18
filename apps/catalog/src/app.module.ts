@@ -10,6 +10,7 @@ import { FakeStoreClient } from './products/fakestore.client.js';
 import { Product } from './products/product.entity.js';
 import { ProductService } from './products/product.service.js';
 import { ProductsController } from './products/products.controller.js';
+import { RedisClient } from './products/redis.client.js';
 
 function productSource() {
   const source = process.env.PRODUCT_SOURCE || 'fakestore';
@@ -28,6 +29,6 @@ const { imports, service } = productSource();
 @Module({
   imports,
   controllers: [HealthController, ProductsController],
-  providers: [FakeStoreClient, ElasticsearchClient, { provide: ProductService, useClass: service }],
+  providers: [FakeStoreClient, ElasticsearchClient, RedisClient, { provide: ProductService, useClass: service }],
 })
 export class AppModule {}

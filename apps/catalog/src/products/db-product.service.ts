@@ -15,6 +15,7 @@ import type {
 } from './product.dto.js';
 import { Product } from './product.entity.js';
 import type { ProductService } from './product.service.js';
+import { RedisClient } from './redis.client.js';
 
 function productDto({ id, title, description, price, imageUrl }: Product, { name }: Category): ProductDto {
   return { id, title, description, price, imageUrl, category: name };
@@ -30,9 +31,11 @@ export class DbProductService implements ProductService, OnModuleInit {
     @InjectRepository(Product) private readonly products: Repository<Product>,
     @InjectRepository(Category) private readonly categories: Repository<Category>,
     private readonly elasticsearch: ElasticsearchClient,
+    private readonly redis: RedisClient,
   ) {}
 
   onModuleInit() {
+    void this.redis.connect();
     return this.elasticsearch.createIndex();
   }
 
@@ -53,7 +56,11 @@ export class DbProductService implements ProductService, OnModuleInit {
   }
 
   async findOne(id: number): Promise<ProductDto> {
-    return toProductDto(await this.byId(id));
+    const cached = await this.redis.get(id);
+    if (cached) return cached;
+    const product = await toProductDto(await this.byId(id));
+    await this.redis.set(product);
+    return product;
   }
 
   async findCategories(): Promise<string[]> {
@@ -100,13 +107,16 @@ export class DbProductService implements ProductService, OnModuleInit {
   async update(id: number, { category, ...changes }: Partial<CreateProductDto>): Promise<ProductDto> {
     const product = await this.byId(id);
     if (category) product.category = Promise.resolve(await this.categoryNamed(category));
-    return this.elasticsearch.save(await toProductDto(await this.products.save(this.products.merge(product, changes))));
+    const updated = await toProductDto(await this.products.save(this.products.merge(product, changes)));
+    await this.redis.del(id);
+    return this.elasticsearch.save(updated);
   }
 
   async remove(id: number): Promise<ProductDto> {
     const product = await this.byId(id);
     const removed = await toProductDto(product);
     await this.products.softRemove(product);
+    await this.redis.del(id);
     await this.elasticsearch.remove(id);
     return removed;
   }
