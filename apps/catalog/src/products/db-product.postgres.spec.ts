@@ -11,10 +11,12 @@ import { DbProductService } from './db-product.service.js';
 import type { ElasticsearchClient } from './elasticsearch.client.js';
 import type { ProductDto } from './product.dto.js';
 import { Product } from './product.entity.js';
+import type { RedisClient } from './redis.client.js';
 
 const lamp = { title: 'Desk lamp', description: 'LED lamp', price: 20, imageUrl: 'https://example.com/lamp.png', category: 'lamps' };
 const firstPage = { page: 0, size: 10, sort: 'id,asc' };
 const elasticsearch = { save: async (product: ProductDto) => product, remove: async () => {} } as unknown as ElasticsearchClient;
+const redis = { get: async () => undefined, set: async () => {}, del: async () => {} } as unknown as RedisClient;
 const queries: string[] = [];
 const logger: Logger = {
   logQuery: (query) => queries.push(query),
@@ -45,7 +47,7 @@ describe('DbProductService on PostgreSQL', () => {
       migrationsRun: true,
       logger,
     }).initialize();
-    service = new DbProductService(dataSource.getRepository(Product), dataSource.getRepository(Category), elasticsearch);
+    service = new DbProductService(dataSource.getRepository(Product), dataSource.getRepository(Category), elasticsearch, redis);
   }, 120_000);
 
   afterAll(async () => {

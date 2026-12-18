@@ -6,6 +6,7 @@ import { DbProductService } from './db-product.service.js';
 import type { ElasticsearchClient } from './elasticsearch.client.js';
 import type { ProductDto } from './product.dto.js';
 import type { Product } from './product.entity.js';
+import type { RedisClient } from './redis.client.js';
 
 const lamps = { id: 1, name: 'lamps' } as Category;
 const fields = { title: 'Desk lamp', description: 'LED lamp', price: 20, imageUrl: 'https://example.com/lamp.png' };
@@ -28,13 +29,15 @@ function setup() {
     createQueryBuilder: vi.fn(() => insertCategory),
     findOneByOrFail: vi.fn(async ({ name }: { name: string }) => ({ id: 4, name }) as Category),
   };
-  const elasticsearch = { save: vi.fn(async (product: ProductDto) => product), remove: vi.fn(), search: vi.fn() };
+  const elasticsearch = { createIndex: vi.fn(), save: vi.fn(async (product: ProductDto) => product), remove: vi.fn(), search: vi.fn() };
+  const redis = { connect: vi.fn(), get: vi.fn(async (): Promise<ProductDto | undefined> => undefined), set: vi.fn(), del: vi.fn() };
   const service = new DbProductService(
     products as unknown as Repository<Product>,
     categories as unknown as Repository<Category>,
     elasticsearch as unknown as ElasticsearchClient,
+    redis as unknown as RedisClient,
   );
-  return { service, products, categories, insertCategory, elasticsearch };
+  return { service, products, categories, insertCategory, elasticsearch, redis };
 }
 
 describe('DbProductService', () => {
@@ -45,11 +48,51 @@ describe('DbProductService', () => {
     expect(products.findOneBy).toHaveBeenCalledWith({ id: 1 });
   });
 
-  it('throws NotFoundException for an unknown id', async () => {
-    const { service, products } = setup();
+  it('throws NotFoundException for an unknown id and caches nothing', async () => {
+    const { service, products, redis } = setup();
     products.findOneBy.mockResolvedValueOnce(null);
 
     await expect(service.findOne(999)).rejects.toThrow(NotFoundException);
+    expect(redis.set).not.toHaveBeenCalled();
+  });
+
+  it('answers from the cache without reading PostgreSQL', async () => {
+    const { service, products, redis } = setup();
+    const cached = { id: 1, ...fields, category: 'lamps' };
+    redis.get.mockResolvedValueOnce(cached);
+
+    await expect(service.findOne(1)).resolves.toBe(cached);
+    expect(redis.get).toHaveBeenCalledWith(1);
+    expect(products.findOneBy).not.toHaveBeenCalled();
+  });
+
+  it('caches a product it read from PostgreSQL', async () => {
+    const { service, redis } = setup();
+
+    const product = await service.findOne(1);
+
+    expect(redis.set).toHaveBeenCalledWith(product);
+  });
+
+  it('takes a product out of the cache after saving or deleting it', async () => {
+    const { service, products, redis } = setup();
+
+    await service.update(1, { price: 15 });
+    await service.replace(1, { ...fields, category: 'lamps' });
+    await service.remove(1);
+
+    expect(redis.del.mock.calls).toEqual([[1], [1], [1]]);
+    expect(products.save.mock.invocationCallOrder[0]).toBeLessThan(redis.del.mock.invocationCallOrder[0]);
+    expect(products.save.mock.invocationCallOrder[1]).toBeLessThan(redis.del.mock.invocationCallOrder[1]);
+    expect(products.softRemove.mock.invocationCallOrder[0]).toBeLessThan(redis.del.mock.invocationCallOrder[2]);
+  });
+
+  it('connects to Redis when the app starts', () => {
+    const { service, redis } = setup();
+
+    service.onModuleInit();
+
+    expect(redis.connect).toHaveBeenCalled();
   });
 
   it('does not delete an unknown id', async () => {
