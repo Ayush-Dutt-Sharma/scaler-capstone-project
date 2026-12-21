@@ -1,3 +1,4 @@
+import { JsonLoggerModule, MonitoringModule } from '@capstone/common';
 import { type MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import cookieParser from 'cookie-parser';
@@ -19,7 +20,7 @@ const { doubleCsrfProtection } = doubleCsrf({
 });
 
 @Module({
-  imports: [TypeOrmModule.forRoot(dataSource.options), TypeOrmModule.forFeature([User, Role, Session])],
+  imports: [JsonLoggerModule, MonitoringModule, TypeOrmModule.forRoot(dataSource.options), TypeOrmModule.forFeature([User, Role, Session])],
   controllers: [AuthController, InteractionController],
   providers: [AuthService, oidcProvider, KafkaProducer],
 })
