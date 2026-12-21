@@ -1,3 +1,4 @@
+import { JsonLoggerModule } from '@capstone/common';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import dataSource from './data-source.js';
@@ -27,7 +28,7 @@ function productSource() {
 const { imports, service } = productSource();
 
 @Module({
-  imports,
+  imports: [JsonLoggerModule, ...imports],
   controllers: [HealthController, ProductsController],
   providers: [FakeStoreClient, ElasticsearchClient, RedisClient, { provide: ProductService, useClass: service }],
 })

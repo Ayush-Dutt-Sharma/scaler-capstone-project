@@ -1,3 +1,4 @@
+import { JsonLoggerModule } from '@capstone/common';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import dataSource from './data-source.js';
@@ -8,7 +9,7 @@ import { PaymentsService } from './payments/payments.service.js';
 import { WebhooksController } from './payments/webhooks.controller.js';
 
 @Module({
-  imports: [TypeOrmModule.forRoot(dataSource.options), TypeOrmModule.forFeature([Payment])],
+  imports: [JsonLoggerModule, TypeOrmModule.forRoot(dataSource.options), TypeOrmModule.forFeature([Payment])],
   controllers: [PaymentsController, WebhooksController],
   providers: [PaymentsService, KafkaProducer],
 })
