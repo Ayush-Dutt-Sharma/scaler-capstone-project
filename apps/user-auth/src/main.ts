@@ -1,4 +1,4 @@
-import { httpLogOptions, NativeLogger } from '@capstone/common';
+import { httpLogOptions, httpMetrics, NativeLogger } from '@capstone/common';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import Provider from 'oidc-provider';
@@ -17,7 +17,7 @@ async function bootstrap() {
     client_secret: process.env.OIDC_CLIENT_SECRET!,
     redirect_uris: ['https://oauth.pstmn.io/v1/callback'],
   });
-  app.use('/oidc', pinoHttp(httpLogOptions), app.get(Provider).callback());
+  app.use('/oidc', pinoHttp(httpLogOptions), httpMetrics, app.get(Provider).callback());
   await app.listen(process.env.PORT ?? 3001);
 }
 await bootstrap();

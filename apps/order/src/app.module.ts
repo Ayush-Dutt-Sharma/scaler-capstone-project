@@ -1,4 +1,4 @@
-import { JsonLoggerModule } from '@capstone/common';
+import { JsonLoggerModule, MonitoringModule } from '@capstone/common';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import dataSource from './data-source.js';
@@ -8,7 +8,7 @@ import { OrdersController } from './orders/orders.controller.js';
 import { OrdersService } from './orders/orders.service.js';
 
 @Module({
-  imports: [JsonLoggerModule, TypeOrmModule.forRoot(dataSource.options), TypeOrmModule.forFeature([Order])],
+  imports: [JsonLoggerModule, MonitoringModule, TypeOrmModule.forRoot(dataSource.options), TypeOrmModule.forFeature([Order])],
   controllers: [OrdersController, InternalOrdersController],
   providers: [OrdersService],
 })
