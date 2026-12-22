@@ -11,18 +11,20 @@ describe('gateway', () => {
   let app: INestApplication;
   let url: string;
 
+  async function start(name: string, host = '127.0.0.1', port = 0) {
+    const server = createServer(async (req, res) => {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ app: name, method: req.method, url: req.url, requestId: req.headers['x-request-id'], body }));
+    });
+    await new Promise<void>((resolve) => server.listen(port, host, resolve));
+    servers.set(name, server);
+    return (server.address() as AddressInfo).port;
+  }
+
   beforeAll(async () => {
-    for (const [key, name] of Object.entries(apps)) {
-      const server = createServer(async (req, res) => {
-        let body = '';
-        for await (const chunk of req) body += chunk;
-        res.setHeader('content-type', 'application/json');
-        res.end(JSON.stringify({ app: name, method: req.method, url: req.url, requestId: req.headers['x-request-id'], body }));
-      });
-      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-      servers.set(name, server);
-      process.env[key] = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    }
+    for (const [key, name] of Object.entries(apps)) process.env[key] = `http://localhost:${await start(name)}`;
     const { AppModule } = await import('./app.module.js');
     app = await NestFactory.create(AppModule, { logger: false, bodyParser: false });
     await app.listen(0, '127.0.0.1');
@@ -50,6 +52,22 @@ describe('gateway', () => {
     expect((await fetch(`${url}/internal/orders/1/paid`, { method: 'PATCH' })).status).toBe(404);
     expect((await fetch(`${url}/authors`)).status).toBe(404);
     expect(await (await fetch(`${url}/health`)).json()).toEqual({ status: 'ok' });
+  });
+
+  it('takes turns between the copies of an app and skips a copy that is down', async () => {
+    const { port } = servers.get('catalog')!.address() as AddressInfo;
+    await start('second catalog', '::1', port);
+    const askTenTimes = async () => {
+      const answers: string[] = [];
+      for (let i = 0; i < 10; i++) answers.push((await (await fetch(`${url}/products`)).json()).app);
+      return answers;
+    };
+    const [first, second, ...rest] = await askTenTimes();
+    expect([first, second].sort()).toEqual(['catalog', 'second catalog']);
+    expect(rest).toEqual([first, second, first, second, first, second, first, second]);
+
+    await new Promise((resolve) => servers.get('catalog')!.close(resolve));
+    expect(new Set(await askTenTimes())).toEqual(new Set(['second catalog']));
   });
 
   it('answers 504 while an app is down', async () => {
