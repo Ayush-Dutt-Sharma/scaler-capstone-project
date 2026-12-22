@@ -1,3 +1,8 @@
+x-auth: &auth
+  USER_AUTH_URL: http://user-auth:3001
+  OIDC_ISSUER: http://localhost:3001/oidc
+  CATALOG_URL: http://catalog:3002
+
 services:
   postgres:
     image: postgres:18
@@ -100,6 +105,12 @@ services:
       context: .
       dockerfile: apps/gateway/Dockerfile
     init: true
+    environment:
+      USER_AUTH_URL: http://user-auth:3001
+      CATALOG_URL: http://catalog:3002
+      CART_URL: http://cart:3003
+      ORDER_URL: http://order:3004
+      PAYMENT_URL: http://payment:3005
     ports:
       - "127.0.0.1:3000:3000"
   user-auth:
@@ -108,6 +119,7 @@ services:
       dockerfile: apps/user-auth/Dockerfile
     init: true
     environment:
+      CATALOG_URL: http://catalog:3002
       USER_AUTH_DATABASE_URL: postgresql://${USER_AUTH_POSTGRES_USER}:${USER_AUTH_POSTGRES_PASSWORD}@user-auth-postgres:5432/${USER_AUTH_POSTGRES_DB}
       DB_LOGGING:
       KAFKA_BROKERS: kafka:19092
@@ -126,6 +138,7 @@ services:
       dockerfile: apps/catalog/Dockerfile
     init: true
     environment:
+      <<: *auth
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       DB_LOGGING:
       PRODUCT_SOURCE: ${PRODUCT_SOURCE:-db}
@@ -140,6 +153,8 @@ services:
       dockerfile: apps/cart/Dockerfile
     init: true
     environment:
+      <<: *auth
+      ORDER_URL: http://order:3004
       CART_DATABASE_URL: mongodb://${CART_MONGO_USER}:${CART_MONGO_PASSWORD}@cart-mongo:27017/cart?authSource=admin
   order:
     build:
@@ -147,6 +162,7 @@ services:
       dockerfile: apps/order/Dockerfile
     init: true
     environment:
+      <<: *auth
       ORDER_DATABASE_URL: postgresql://${ORDER_POSTGRES_USER}:${ORDER_POSTGRES_PASSWORD}@order-postgres:5432/${ORDER_POSTGRES_DB}
       DB_LOGGING:
       ORDER_SERVICE_KEY:
@@ -156,6 +172,8 @@ services:
       dockerfile: apps/payment/Dockerfile
     init: true
     environment:
+      <<: *auth
+      ORDER_URL: http://order:3004
       PAYMENT_DATABASE_URL: postgresql://${PAYMENT_POSTGRES_USER}:${PAYMENT_POSTGRES_PASSWORD}@payment-postgres:5432/${PAYMENT_POSTGRES_DB}
       DB_LOGGING:
       KAFKA_BROKERS: kafka:19092

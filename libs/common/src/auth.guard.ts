@@ -2,6 +2,7 @@ import { BadGatewayException, CanActivate, createParamDecorator, ExecutionContex
 import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
 
 const USER_AUTH_URL = process.env.USER_AUTH_URL ?? 'http://localhost:3001';
+const OIDC_ISSUER = process.env.OIDC_ISSUER ?? `${USER_AUTH_URL}/oidc`;
 const KEY_SET_ERRORS = ['ERR_JOSE_GENERIC', 'ERR_JWKS_TIMEOUT', 'ERR_JWKS_INVALID'];
 
 export interface AuthUser {
@@ -20,7 +21,7 @@ export class AuthGuard implements CanActivate {
     const authorization: string | undefined = request.headers.authorization;
     if (!authorization?.startsWith('Bearer ')) throw new UnauthorizedException();
     const { payload } = await jwtVerify<{ userId?: number; roles?: string[] }>(authorization.slice(7), this.keys, {
-      issuer: `${USER_AUTH_URL}/oidc`,
+      issuer: OIDC_ISSUER,
       audience: process.env.CATALOG_URL ?? 'http://localhost:3002',
       typ: 'at+jwt',
     }).catch((error) => {
