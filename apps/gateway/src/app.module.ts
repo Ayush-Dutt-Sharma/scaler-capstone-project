@@ -1,6 +1,8 @@
 import { JsonLoggerModule, MonitoringModule } from '@capstone/common';
 import { type MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
 import { createProxyMiddleware } from 'http-proxy-middleware';
+import { lookup } from 'node:dns';
+import { Agent } from 'node:http';
 
 const targets = new Map(
   Object.entries({
@@ -13,9 +15,22 @@ const targets = new Map(
 );
 const targetOf = (url = '') => targets.get(url.split(/[/?]/)[1]);
 
+const turns = new Map<string, number>();
+const roundRobin = new Agent({
+  lookup: (host, options, done) =>
+    lookup(host, { ...options, all: true }, (error, copies) => {
+      if (error) return done(error, []);
+      const turn = (turns.get(host) ?? 0) % copies.length;
+      turns.set(host, turn + 1);
+      copies.sort((a, b) => a.address.localeCompare(b.address));
+      done(null, [...copies.slice(turn), ...copies.slice(0, turn)]);
+    }),
+});
+
 const proxy = createProxyMiddleware({
   pathFilter: (path) => targetOf(path) !== undefined,
   router: (req) => targetOf(req.url)!,
+  agent: roundRobin,
   on: { proxyReq: (proxyReq, req) => proxyReq.setHeader('x-request-id', String(req.id)) },
 });
 

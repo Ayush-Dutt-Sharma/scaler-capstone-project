@@ -48,6 +48,7 @@ Each app owns its database. No app reads another app's tables; it asks that app 
 ## How the apps talk
 
 - REST: every client request goes to the gateway, which forwards it by path (`/auth`, `/products`, `/cart`, `/orders`, `/payments`). Apps also call each other over REST when they need an answer at once: the cart asks the order app to create an order at checkout, and the payment app reads the amount from the order app.
+- Load balancing: Compose runs two copies of the catalog under one name, `catalog`. For each request the gateway looks the name up in Docker's DNS, gets the address of every running copy and takes the next one in turn. If a copy refuses the connection, the gateway tries the other.
 - JWT: user-auth signs a token at login; every other app checks the signature and the roles in it without calling user-auth.
 - Kafka: events that need no answer go through Kafka. user-auth publishes `user.signed-up` and payment publishes `payment.succeeded`; the notification app reads both and sends the e-mails.
 - Webhooks: Razorpay and Stripe call the payment app when a payment changes; the payment app checks the signature, then has the order marked PAID.
