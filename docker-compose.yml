@@ -54,12 +54,25 @@ services:
       discovery.type: single-node
       xpack.security.enabled: "false"
       ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+    healthcheck:
+      test: curl -fs http://localhost:9200
+      interval: 5s
+      retries: 30
     ports:
       - "127.0.0.1:9200:9200"
     volumes:
       - elasticsearch-data:/usr/share/elasticsearch/data
   kafka:
     image: apache/kafka:4.4.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:19092,PLAINTEXT_HOST://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:19092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
     ports:
       - "127.0.0.1:9092:9092"
   redis:
@@ -82,6 +95,88 @@ services:
       - "127.0.0.1:3030:3000"
     volumes:
       - ./monitoring/grafana:/etc/grafana/provisioning:ro
+  gateway:
+    build:
+      context: .
+      dockerfile: apps/gateway/Dockerfile
+    init: true
+    ports:
+      - "127.0.0.1:3000:3000"
+  user-auth:
+    build:
+      context: .
+      dockerfile: apps/user-auth/Dockerfile
+    init: true
+    environment:
+      USER_AUTH_DATABASE_URL: postgresql://${USER_AUTH_POSTGRES_USER}:${USER_AUTH_POSTGRES_PASSWORD}@user-auth-postgres:5432/${USER_AUTH_POSTGRES_DB}
+      DB_LOGGING:
+      KAFKA_BROKERS: kafka:19092
+      JWT_SECRET:
+      CSRF_SECRET:
+      OIDC_JWKS:
+      OIDC_COOKIE_KEY:
+      OIDC_CLIENT_SECRET:
+      GOOGLE_CLIENT_ID:
+      GOOGLE_CLIENT_SECRET:
+    ports:
+      - "127.0.0.1:3001:3001"
+  catalog:
+    build:
+      context: .
+      dockerfile: apps/catalog/Dockerfile
+    init: true
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      DB_LOGGING:
+      PRODUCT_SOURCE: ${PRODUCT_SOURCE:-db}
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+  cart:
+    build:
+      context: .
+      dockerfile: apps/cart/Dockerfile
+    init: true
+    environment:
+      CART_DATABASE_URL: mongodb://${CART_MONGO_USER}:${CART_MONGO_PASSWORD}@cart-mongo:27017/cart?authSource=admin
+  order:
+    build:
+      context: .
+      dockerfile: apps/order/Dockerfile
+    init: true
+    environment:
+      ORDER_DATABASE_URL: postgresql://${ORDER_POSTGRES_USER}:${ORDER_POSTGRES_PASSWORD}@order-postgres:5432/${ORDER_POSTGRES_DB}
+      DB_LOGGING:
+      ORDER_SERVICE_KEY:
+  payment:
+    build:
+      context: .
+      dockerfile: apps/payment/Dockerfile
+    init: true
+    environment:
+      PAYMENT_DATABASE_URL: postgresql://${PAYMENT_POSTGRES_USER}:${PAYMENT_POSTGRES_PASSWORD}@payment-postgres:5432/${PAYMENT_POSTGRES_DB}
+      DB_LOGGING:
+      KAFKA_BROKERS: kafka:19092
+      ORDER_SERVICE_KEY:
+      RAZORPAY_KEY_ID:
+      RAZORPAY_KEY_SECRET:
+      RAZORPAY_CALLBACK_URL:
+      RAZORPAY_WEBHOOK_SECRET:
+      STRIPE_SECRET_KEY:
+      STRIPE_WEBHOOK_SECRET:
+    ports:
+      - "127.0.0.1:3005:3005"
+  notification:
+    build:
+      context: .
+      dockerfile: apps/notification/Dockerfile
+    init: true
+    environment:
+      KAFKA_BROKERS: kafka:19092
+      SMTP_URL:
+      MAIL_FROM:
 
 volumes:
   pgdata:
